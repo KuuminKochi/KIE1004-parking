@@ -269,6 +269,20 @@ void updateBuzzer() {
   interrupts();
 }
 
+const bool BOOT_JINGLE = true;   // short startup sound on all three buzzers, one at a time (~1.5 s)
+
+void note(uint8_t pin, unsigned freq, unsigned ms) {
+  tone(pin, freq, ms);
+  delay(ms + 30);
+}
+
+void bootJingle() {
+  shiftWord((uint16_t)1 << BUZZ_BIT_RIGHT); delay(120); shiftWord(0); delay(80);  // right (active) chirp
+  note(BUZZ_LEFT, 880, 120);  note(BUZZ_LEFT, 1320, 120);  note(BUZZ_LEFT, 1760, 160);
+  note(BUZZ_MIDDLE, 1320, 120); note(BUZZ_MIDDLE, 1760, 120); note(BUZZ_MIDDLE, 2349, 160);
+  shiftWord((uint16_t)1 << BUZZ_BIT_RIGHT); delay(200); shiftWord(0);               // right closes it
+}
+
 void setup() {
   Serial.begin(9600);
   Wire.begin();
@@ -306,6 +320,7 @@ void setup() {
     lcd->setCursor(0, 1); lcd->print("middle (A1)     ");
     tone(BUZZ_MIDDLE, 2600, 600); delay(700);
   }
+  if (BOOT_JINGLE) bootJingle();
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
