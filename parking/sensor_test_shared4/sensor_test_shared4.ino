@@ -87,9 +87,9 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 // here if the LCD labels in ledSelfTest() disagree with what lights.
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 4, 5}, {15, 14, 13}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
+const bool WALK_TEST = true;   // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_FROM = 0;   // first bit of the walk
-const unsigned WALK_MS = 1000; // time per bit
+const unsigned WALK_MS = 1500; // time per bit
 const unsigned long REPEAT_MS = 8000;  // re-run the LED test this long after it ends (0 = boot only)
 unsigned long lastLedTest = 0;
 
