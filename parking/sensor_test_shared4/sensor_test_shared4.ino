@@ -82,12 +82,13 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
   digitalWrite(RCLK, LOW);
 }
 
-// LED -> 595 bit map. Guessed from the 16-bit walk on 2026-12-17: right LED = bits 0-2,
-// left = bits 3-5, middle: G=bit 14, B=bit 15 CONFIRMED (user, 17 Dec); middle red unknown (13 is a placeholder). Right/left bits 0-5 still a guess. UNCONFIRMED: fix the numbers
-// here if the LCD labels in ledSelfTest() disagree with what lights.
-const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 4, 5}, {15, 14, 13}};  // [right,left,middle][B,G,R]
+// LED -> 595 bit map [B, G, R], from the user's walk on 2026-12-17 (after rewiring):
+//   right: 0 = G, 2 = R (CONFIRMED); 1 = B (inferred)
+//   left:  5 = G, 4 = B (CONFIRMED-ish); 3 = R (inferred)
+//   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
+const uint8_t LED_BITS[3][3] = {{1, 0, 2}, {4, 5, 3}, {14, 13, 15}};  // [right,left,middle][B,G,R]  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const bool WALK_TEST = true;   // true = raw bit walk (to find the middle LED's bits)
+const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_FROM = 0;   // first bit of the walk
 const unsigned WALK_MS = 1500; // time per bit
 const unsigned long REPEAT_MS = 8000;  // re-run the LED test this long after it ends (0 = boot only)
