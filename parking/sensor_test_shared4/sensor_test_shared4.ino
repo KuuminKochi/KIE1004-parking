@@ -379,8 +379,8 @@ void setup() {
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
-  setGateUs(0, GATE_NEUTRAL_US);   // hold both gates at neutral (re-mounting the arms)
-  setGateUs(1, GATE_NEUTRAL_US);
+  setGateUs(0, GATE_CLOSED_US[0]);  // gates start closed
+  setGateUs(1, GATE_CLOSED_US[1]);
   startLedIsr();
 }
 
