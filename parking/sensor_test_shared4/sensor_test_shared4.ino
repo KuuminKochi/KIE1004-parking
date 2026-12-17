@@ -395,6 +395,8 @@ const unsigned long BUTTON_HOLD_MS = 120;
 const unsigned long BUTTON_LOCKOUT_MS = 1200;
 unsigned long lastGateMove = 0;
 bool gateOpen[2] = {false, false};   // both start closed
+unsigned long openedAt[2] = {0, 0};
+const unsigned long GATE_AUTO_CLOSE_MS = 5000;   // an open gate closes by itself after this long
 
 struct Button { uint8_t pin; bool activeHigh; uint8_t gate; bool lastRaw, stable; unsigned long changed; };
 Button buttons[2] = {
@@ -421,6 +423,7 @@ void updateGateButton() {
       if (!locked && b.stable == (b.activeHigh ? HIGH : LOW)) {        // pressed
         lastGateMove = millis();
         gateOpen[b.gate] = !gateOpen[b.gate];
+        if (gateOpen[b.gate]) openedAt[b.gate] = millis();
         Serial.print("gate "); Serial.print(b.gate == 0 ? "D7 " : "D12 "); Serial.println(gateOpen[b.gate] ? "OPEN" : "CLOSED");
         setGateUs(b.gate, gateOpen[b.gate] ? GATE_OPEN_US[b.gate] : GATE_CLOSED_US[b.gate]);
       }
@@ -428,8 +431,19 @@ void updateGateButton() {
   }
 }
 
+void autoCloseGates() {
+  for (uint8_t g = 0; g < 2; g++) {
+    if (gateOpen[g] && millis() - openedAt[g] >= GATE_AUTO_CLOSE_MS) {
+      gateOpen[g] = false;
+      Serial.print("gate "); Serial.print(g == 0 ? "D7 " : "D12 "); Serial.println("AUTO-CLOSED");
+      setGateUs(g, GATE_CLOSED_US[g]);
+    }
+  }
+}
+
 void loop() {
   updateGateButton();
+  autoCloseGates();
   if (SERVO_TEST) {  // toggle both gates every 1.5 s
     static unsigned long lastGate = 0;
     static bool open = false;
