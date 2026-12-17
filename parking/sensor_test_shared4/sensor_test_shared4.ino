@@ -387,15 +387,19 @@ void setup() {
 }
 
 // Gate button on A2 (other leg to GND, internal pull-up): each press toggles both gates open/closed.
-// Two gate buttons, one per gate. A2 (left, active low) toggles gate 1 (D12); A3 (right, active high,
-// 4.7k pull-down) toggles gate 0 (D7). Each press toggles that gate open/closed. Swapped 17 Dec: the
-// A2 gate moved by itself with active-high logic.
+// Two gate buttons, one per gate, both active high (5V + 4.7k pull-down). A2 (left) toggles gate 1 (D12),
+// A3 (right) toggles gate 0 (D7). A gate must ONLY move on a real click: the press has to stay high for
+// 120 ms, buttons are ignored for the first second after power-up and for 1.2 s after any gate moves
+// (servo current spikes were coupling into the button lines and re-triggering them).
+const unsigned long BUTTON_HOLD_MS = 120;
+const unsigned long BUTTON_LOCKOUT_MS = 1200;
+unsigned long lastGateMove = 0;
 bool gateOpen[2] = {false, false};   // both start closed
 
 struct Button { uint8_t pin; bool activeHigh; uint8_t gate; bool lastRaw, stable; unsigned long changed; };
 Button buttons[2] = {
-  {A2, false, 1, true,  true,  0},   // left button -> D12 gate, active LOW (A2 to GND, internal pull-up)
-  {A3, true,  0, false, false, 0},   // right button -> D7 gate, active HIGH (A3 to 5V + 4.7k pull-down to GND)
+  {A2, true, 1, false, false, 0},   // left button -> D12 gate, active HIGH (same as A3)
+  {A3, true, 0, false, false, 0},   // right button -> D7 gate, active HIGH (5V + 4.7k pull-down to GND)
 };
 
 void initButtons() {
@@ -411,9 +415,11 @@ void updateGateButton() {
     Button &b = buttons[i];
     bool raw = digitalRead(b.pin);
     if (raw != b.lastRaw) { b.lastRaw = raw; b.changed = millis(); }
-    if (millis() - b.changed >= 40 && raw != b.stable) {   // 40 ms debounce
+    if (millis() - b.changed >= BUTTON_HOLD_MS && raw != b.stable) {   // must stay changed for 120 ms
       b.stable = raw;
-      if (b.stable == (b.activeHigh ? HIGH : LOW)) {        // pressed
+      bool locked = millis() < 1000 || millis() - lastGateMove < BUTTON_LOCKOUT_MS;
+      if (!locked && b.stable == (b.activeHigh ? HIGH : LOW)) {        // pressed
+        lastGateMove = millis();
         gateOpen[b.gate] = !gateOpen[b.gate];
         Serial.print("gate "); Serial.print(b.gate == 0 ? "D7 " : "D12 "); Serial.println(gateOpen[b.gate] ? "OPEN" : "CLOSED");
         setGateUs(b.gate, gateOpen[b.gate] ? GATE_OPEN_US[b.gate] : GATE_CLOSED_US[b.gate]);
