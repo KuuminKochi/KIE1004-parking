@@ -88,8 +88,8 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 //   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 5, 4}, {14, 13, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const uint8_t BUZZER = A0;       // buzzer module: S = A0, middle = 5V, - = GND
-const bool BUZZER_TEST = true;   // true = one 1 kHz tone for 1 s at boot, then silent
+const uint8_t BUZZER = A1;       // ACTIVE buzzer: signal = A1 (on/off, fixed pitch), other leg GND
+const bool BUZZER_TEST = true;   // true = 1 s on at boot
 const bool BOOT_TEST = false;  // true = run the LED self-test at power-up (~10 s)
 const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_TO = 7;     // last bit of the walk
@@ -233,6 +233,16 @@ void updateLeds() {
   interrupts();
 }
 
+// Warning pattern: one shared active buzzer follows the worst band of spaces 1-3.
+// Green = silent, yellow = 100 ms beep every 800 ms, red = 100 ms beep every 200 ms.
+void updateBuzzer() {
+  int8_t worst = -1;
+  for (uint8_t l = 0; l < 3; l++) if (band[l] > worst) worst = band[l];
+  if (worst < 1) { digitalWrite(BUZZER, LOW); return; }  // green or no reading: silent
+  unsigned long period = (worst == 2) ? 200 : 800;
+  digitalWrite(BUZZER, (millis() % period) < 100);
+}
+
 void setup() {
   Serial.begin(9600);
   Wire.begin();
@@ -256,7 +266,9 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  if (BUZZER_TEST) tone(BUZZER, 1000, 1000);  // returns immediately, stops itself after 1 s
+  pinMode(BUZZER, OUTPUT);
+  digitalWrite(BUZZER, LOW);
+  if (BUZZER_TEST) { digitalWrite(BUZZER, HIGH); delay(1000); digitalWrite(BUZZER, LOW); }
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
@@ -274,6 +286,7 @@ void loop() {
     pingAll();
     show();
     updateLeds();
+    updateBuzzer();
     for (uint8_t i = 0; i < N; i++) {
       Serial.print(cm[i]);
       Serial.print(i < N - 1 ? ',' : '\n');
