@@ -388,7 +388,7 @@ void setup() {
 
 // Gate button on A2 (other leg to GND, internal pull-up): each press toggles both gates open/closed.
 // Two gate buttons, one per gate. A2 (left, active low: button to GND, internal pull-up) toggles gate 1 (D12);
-// A3 (right, active low, same wiring) toggles gate 0 (D7). A gate must ONLY move on a real click: the press has to stay high for
+// A3 (right, active high: 5V + 4.7k pull-down) toggles gate 0 (D7). A gate must ONLY move on a real click: the press has to stay high for
 // 120 ms, buttons are ignored for the first second after power-up and for 1.2 s after any gate moves
 // (servo current spikes were coupling into the button lines and re-triggering them).
 const unsigned long BUTTON_HOLD_MS = 120;
@@ -399,7 +399,7 @@ bool gateOpen[2] = {false, false};   // both start closed
 struct Button { uint8_t pin; bool activeHigh; uint8_t gate; bool lastRaw, stable; unsigned long changed; };
 Button buttons[2] = {
   {A2, false, 1, true, true, 0},    // left button -> D12 gate, active LOW (A2 to GND, internal pull-up, no resistor)
-  {A3, false, 0, true, true, 0},    // right button -> D7 gate, active LOW (A3 to GND, internal pull-up, no resistor)
+  {A3, true, 0, false, false, 0},   // right button -> D7 gate, active HIGH (A3 to 5V + 4.7k pull-down to GND)
 };
 
 void initButtons() {
