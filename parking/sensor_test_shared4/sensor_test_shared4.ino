@@ -101,15 +101,15 @@ uint16_t colour(uint8_t led, bool b, bool g, bool r) {
          ((uint16_t)r << LED_BITS[led][2]);
 }
 
-// Distance bands in cm, tuned for the bench model (user: 10 cm = yellow/caution, 17 Dec).
-// Original plan was 30/15; one data point only, adjust after more measuring.
-const int SAFE_ABOVE = 15;    // d > 15  -> green
-const int DANGER_BELOW = 6;   // d < 6   -> red; in between -> yellow
+// Distance bands in cm, set by the user on 17 Dec: 10+ green, 5-7 yellow, under 5 red
+// (8-9 is covered as yellow). Original plan was 30/15.
+const int SAFE_ABOVE = 9;     // d > 9 (10+)  -> green
+const int DANGER_BELOW = 5;   // d < 5       -> red; 5 to 9 -> yellow
 // Sensor -> LED. Physically A = left space, B = middle, C = right (user, 17 Dec), so the right
 // LED follows C, the left LED follows A, the middle LED follows B. D has no LED. No echo = off.
 const uint8_t SENSOR_LED[3] = {2, 0, 1};  // [right,left,middle LED] -> sensor index (A=0..)
 
-const int HYST = 2;                 // cm a reading must cross a threshold by before the band changes
+const int HYST = 1;                 // cm a reading must cross a threshold by before the band changes
 const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the LED goes off
 int8_t band[3] = {-1, -1, -1};      // -1 off, 0 safe (green), 1 caution (yellow), 2 danger (red)
 uint8_t miss[3] = {0, 0, 0};
