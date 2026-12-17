@@ -88,6 +88,7 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 //   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 5, 4}, {14, 13, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
+const bool BOOT_TEST = false;  // true = run the LED self-test at power-up (~10 s)
 const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_TO = 7;     // last bit of the walk
 const uint8_t WALK_FROM = 0;   // first bit of the walk
@@ -165,9 +166,9 @@ void ledSelfTest() {
   delay(800);
 }
 
-const uint8_t YELLOW_GREEN_PHASES = 1;  // yellow = red full-time + green for this many of 4 phases (dimmer green)
+const uint8_t YELLOW_GREEN_PHASES = 1;  // yellow = red full-time + green for this many of 16 phases (1 = ~6% duty)
 
-// Timer1 ISR (1 kHz) multiplexes the dimmed-green word so yellow looks yellow, even while
+// Timer1 ISR (4 kHz) multiplexes the dimmed-green word so yellow looks yellow, even while
 // pingAll() blocks. Uses direct PORTB writes (D8=SER PB0, D9=SRCLK PB1, D10=RCLK PB2).
 // Timer1 is used instead of Timer2 so tone() stays free for the buzzer.
 volatile uint16_t wFull = 0, wDim = 0;
@@ -183,7 +184,7 @@ void shiftFast(uint16_t w) {
 }
 
 ISR(TIMER1_COMPA_vect) {
-  phase = (phase + 1) & 3;
+  phase = (phase + 1) & 15;
   uint16_t w = (phase < YELLOW_GREEN_PHASES) ? wFull : wDim;
   if (w != isrLast) { isrLast = w; shiftFast(w); }
 }
@@ -192,7 +193,7 @@ void startLedIsr() {
   noInterrupts();
   TCCR1A = 0;
   TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);  // CTC, /64
-  OCR1A = 249;                                         // 16 MHz / 64 / 250 = 1 kHz
+  OCR1A = 62;                                          // 16 MHz / 64 / 63 = ~4 kHz, 16 phases = ~250 Hz
   TCNT1 = 0;
   TIMSK1 = (1 << OCIE1A);
   interrupts();
@@ -252,7 +253,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  ledSelfTest();
+  if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
   startLedIsr();
