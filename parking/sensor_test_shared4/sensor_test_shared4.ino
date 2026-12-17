@@ -3,7 +3,7 @@
 // 2x 74HC595 daisy-chained for the RGB LEDs: SER = D8, SRCLK (clk) = D9, RCLK (latch) = D10,
 // SRCLR (reset, active LOW) = D11. Tie OE (pin 13) to GND, SRCLR (pin 10 on the chip) to D11.
 // Wire colours: grey = SRCLK (D9), purple = RCLK (D10), blue = SER (D8), green = SRCLR (D11)
-// v6: LEDs now follow distance (A=right, B=left, C=middle LED); 595 boot test kept
+// v7: yellow dimmed via Timer1 ISR (red full, green 1 of 4 phases); Timer1 used so tone() stays free
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 
@@ -111,35 +111,6 @@ const int HYST = 2;                 // cm a reading must cross a threshold by be
 const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the LED goes off
 int8_t band[3] = {-1, -1, -1};      // -1 off, 0 safe (green), 1 caution (yellow), 2 danger (red)
 uint8_t miss[3] = {0, 0, 0};
-uint16_t lastWord = 0xFFFF;
-unsigned long lastLatch = 0;
-
-void updateLeds() {
-  uint16_t w = 0;
-  for (uint8_t l = 0; l < 3; l++) {
-    int d = cm[SENSOR_LED[l]];
-    if (d < 0) {
-      if (miss[l] < MISS_LIMIT) miss[l]++;
-      if (miss[l] >= MISS_LIMIT) band[l] = -1;     // keep the old band until enough misses
-    } else {
-      miss[l] = 0;
-      int8_t b = band[l];
-      // hysteresis: from a band, only leave it once past its edge by HYST
-      int8_t want = d > SAFE_ABOVE ? 0 : (d < DANGER_BELOW ? 2 : 1);
-      if (b < 0) b = want;
-      else if (want < b && d > (b == 2 ? DANGER_BELOW : SAFE_ABOVE) + HYST) b = want;
-      else if (want > b && d < (b == 0 ? SAFE_ABOVE : DANGER_BELOW) - HYST) b = want;
-      band[l] = b;
-    }
-    if (band[l] >= 0) w |= colour(l, false, band[l] != 2, band[l] != 0);
-  }
-  // only touch the 595s when something changed (and refresh once a second)
-  if (w != lastWord || millis() - lastLatch > 1000) {
-    shiftWord(w);
-    lastWord = w;
-    lastLatch = millis();
-  }
-}
 
 // Right LED first, then left, then middle: red, yellow (G+R), green, 0.8 s each.
 void ledMapTest() {
@@ -194,6 +165,70 @@ void ledSelfTest() {
   delay(800);
 }
 
+const uint8_t YELLOW_GREEN_PHASES = 1;  // yellow = red full-time + green for this many of 4 phases (dimmer green)
+
+// Timer1 ISR (1 kHz) multiplexes the dimmed-green word so yellow looks yellow, even while
+// pingAll() blocks. Uses direct PORTB writes (D8=SER PB0, D9=SRCLK PB1, D10=RCLK PB2).
+// Timer1 is used instead of Timer2 so tone() stays free for the buzzer.
+volatile uint16_t wFull = 0, wDim = 0;
+volatile uint8_t phase = 0;
+uint16_t isrLast = 0xFFFF;
+
+void shiftFast(uint16_t w) {
+  for (int8_t i = 15; i >= 0; i--) {
+    if ((w >> i) & 1) PORTB |= 0x01; else PORTB &= ~0x01;
+    PORTB |= 0x02; PORTB &= ~0x02;
+  }
+  PORTB |= 0x04; PORTB &= ~0x04;
+}
+
+ISR(TIMER1_COMPA_vect) {
+  phase = (phase + 1) & 3;
+  uint16_t w = (phase < YELLOW_GREEN_PHASES) ? wFull : wDim;
+  if (w != isrLast) { isrLast = w; shiftFast(w); }
+}
+
+void startLedIsr() {
+  noInterrupts();
+  TCCR1A = 0;
+  TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);  // CTC, /64
+  OCR1A = 249;                                         // 16 MHz / 64 / 250 = 1 kHz
+  TCNT1 = 0;
+  TIMSK1 = (1 << OCIE1A);
+  interrupts();
+}
+
+unsigned long lastLatch = 0;
+
+void updateLeds() {
+  uint16_t full = 0, dim = 0;
+  for (uint8_t l = 0; l < 3; l++) {
+    int d = cm[SENSOR_LED[l]];
+    if (d < 0) {
+      if (miss[l] < MISS_LIMIT) miss[l]++;
+      if (miss[l] >= MISS_LIMIT) band[l] = -1;     // keep the old band until enough misses
+    } else {
+      miss[l] = 0;
+      int8_t b = band[l];
+      // hysteresis: from a band, only leave it once past its edge by HYST
+      int8_t want = d > SAFE_ABOVE ? 0 : (d < DANGER_BELOW ? 2 : 1);
+      if (b < 0) b = want;
+      else if (want < b && d > (b == 2 ? DANGER_BELOW : SAFE_ABOVE) + HYST) b = want;
+      else if (want > b && d < (b == 0 ? SAFE_ABOVE : DANGER_BELOW) - HYST) b = want;
+      band[l] = b;
+    }
+    if (band[l] < 0) continue;
+    bool g = band[l] != 2, r = band[l] != 0;
+    full |= colour(l, false, g, r);
+    dim |= colour(l, false, g && band[l] != 1, r);  // yellow: green only in its short phase
+  }
+  noInterrupts();
+  wFull = full;
+  wDim = dim;
+  if (millis() - lastLatch > 1000) { isrLast = 0xFFFF; lastLatch = millis(); }  // periodic refresh
+  interrupts();
+}
+
 void setup() {
   Serial.begin(9600);
   Wire.begin();
@@ -220,10 +255,11 @@ void setup() {
   ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
+  startLedIsr();
 }
 
 void loop() {
-  if (REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
+  if (false && REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
     ledSelfTest();
     lcd->clear();
     lastLedTest = millis();
