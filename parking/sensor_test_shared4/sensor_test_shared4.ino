@@ -202,6 +202,7 @@ void shiftFast(uint16_t w) {
 // Gate 0 = D7 (PD7), gate 1 = D12 (PB4). 20 ms frame = 312 ticks of 64 us. Rising edges are on tick
 // boundaries (gate 1 is staggered 160 ticks after gate 0 so the two never overlap); the falling edge
 // uses Timer1 compare B, which gives 4 us resolution (~0.2 degrees) instead of 64 us.
+const uint8_t GATE_BUTTON = A3;   // gate button: A3 to GND, internal pull-up
 const uint16_t GATE_NEUTRAL_US = 1500;
 const int16_t GATE_TRIM_US[2] = {0, 0};           // per-servo centre offset, +/- a few tens of us
 // Per gate [D7, D12]. D7's servo is mounted the other way round, so its numbers are mirrored.
@@ -386,7 +387,6 @@ void setup() {
 }
 
 // Gate button on A3 (other leg to GND, internal pull-up): each press toggles both gates open/closed.
-const uint8_t GATE_BUTTON = A3;
 bool gatesOpen = false;
 
 void updateGateButton() {
