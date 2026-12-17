@@ -89,8 +89,7 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 5, 4}, {14, 13, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
 const uint8_t BUZZER = A0;       // buzzer module: S = A0, middle = 5V, - = GND
-const bool BUZZER_TEST = true;   // true = beep 1 kHz for 200 ms every 2 s (also plays a rising 3-tone at boot)
-unsigned long lastBeep = 0;
+const bool BUZZER_TEST = true;   // true = one 1 kHz tone for 1 s at boot, then silent
 const bool BOOT_TEST = false;  // true = run the LED self-test at power-up (~10 s)
 const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_TO = 7;     // last bit of the walk
@@ -257,11 +256,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  if (BUZZER_TEST) {
-    tone(BUZZER, 440, 250);  delay(300);
-    tone(BUZZER, 880, 250);  delay(300);
-    tone(BUZZER, 1760, 250); delay(300);
-  }
+  if (BUZZER_TEST) tone(BUZZER, 1000, 1000);  // returns immediately, stops itself after 1 s
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
@@ -269,10 +264,6 @@ void setup() {
 }
 
 void loop() {
-  if (BUZZER_TEST && millis() - lastBeep >= 2000) {
-    lastBeep = millis();
-    tone(BUZZER, 1000, 200);
-  }
   if (false && REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
     ledSelfTest();
     lcd->clear();
