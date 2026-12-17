@@ -198,28 +198,68 @@ void shiftFast(uint16_t w) {
   PORTB |= 0x04; PORTB &= ~0x04;
 }
 
-// Servo gates, driven from this ISR (the Servo library would take Timer1 and clash with it).
-// Gate 1 = D7 (PD7), gate 2 = D12 (PB4). 20 ms frame = 312 ticks of ~64 us; pulse = ticks * 64 us.
-// Per gate [D7, D12]. D7's servo is mounted the other way round, so its numbers are mirrored around neutral (23).
-const uint8_t GATE_CLOSED[2] = {33, 13};  // ~2.1 ms / ~0.83 ms (one tick further than 32 / 14)
-const uint8_t GATE_OPEN[2] = {18, 28};    // ~1.15 ms / ~1.8 ms  (tune to your gates' travel)
-const uint8_t GATE_NEUTRAL_TICKS = 23; // ~1.47 ms = servo centre
-const bool SERVO_TEST = false;         // true = both gates keep opening and closing
-volatile uint8_t gateTicks[2] = {GATE_NEUTRAL_TICKS, GATE_NEUTRAL_TICKS};  // hold at neutral (for re-mounting the arms)
+// Servo gates, driven from the Timer1 ISR (the Servo library would take Timer1 and clash with it).
+// Gate 0 = D7 (PD7), gate 1 = D12 (PB4). 20 ms frame = 312 ticks of 64 us. Rising edges are on tick
+// boundaries (gate 1 is staggered 160 ticks after gate 0 so the two never overlap); the falling edge
+// uses Timer1 compare B, which gives 4 us resolution (~0.2 degrees) instead of 64 us.
+const uint16_t GATE_NEUTRAL_US = 1500;
+const int16_t GATE_TRIM_US[2] = {0, 0};           // per-servo centre offset, +/- a few tens of us
+// Per gate [D7, D12]. D7's servo is mounted the other way round, so its numbers are mirrored.
+const uint16_t GATE_CLOSED_US[2] = {2112, 832};   // user-tuned closed positions
+const uint16_t GATE_OPEN_US[2] = {1152, 1792};    // tune to your gates' travel
+const bool SERVO_TEST = false;                    // true = both gates keep opening and closing
+const uint16_t GATE_START_TICK[2] = {0, 160};
+volatile uint16_t gateEndTick[2] = {0, 0};
+volatile uint8_t gateEndOff[2] = {0, 0};          // 4 us counts into the end tick
+volatile uint8_t fallGate = 0;
 uint16_t servoTick = 0;
+
+void setGateUs(uint8_t g, uint16_t us) {          // call from the main loop
+  us += GATE_TRIM_US[g];
+  if (us < 500) us = 500;
+  if (us > 2500) us = 2500;
+  uint16_t et = GATE_START_TICK[g] + us / 64;
+  uint8_t eo = (us % 64) / 4;
+  noInterrupts();
+  gateEndTick[g] = et;
+  gateEndOff[g] = eo;
+  interrupts();
+}
+
+inline void gateFall(uint8_t g) {
+  if (g == 0) PORTD &= ~0x80; else PORTB &= ~0x10;
+}
+
+ISR(TIMER1_COMPB_vect) {                          // falling edge, exactly OCR1B counts into the tick
+  gateFall(fallGate);
+  TIMSK1 &= ~(1 << OCIE1B);
+}
 
 volatile bool sndLeft = false, sndMiddle = false;  // gate the ~2.6 kHz square wave on A0 / A1
 uint8_t toneDiv = 0, toneLevel = 0;
 
-ISR(TIMER1_COMPA_vect) {
+ISR(TIMER1_COMPA_vect, ISR_NOBLOCK) {      // NOBLOCK so compare B (servo edge) can interrupt the 595 shifting
+  // servo section first, to keep the rising edge close to the tick
+  if (++servoTick >= 312) servoTick = 0;
+  if (servoTick == GATE_START_TICK[0]) PORTD |= 0x80;
+  if (servoTick == GATE_START_TICK[1]) PORTB |= 0x10;
+  for (uint8_t g = 0; g < 2; g++) {
+    if (servoTick == gateEndTick[g]) {
+      uint8_t off = gateEndOff[g];
+      if (off < 2) gateFall(g);                   // too close to the tick to arm compare B in time
+      else {
+        fallGate = g;
+        OCR1B = off;
+        TIFR1 = (1 << OCF1B);
+        TIMSK1 |= (1 << OCIE1B);
+      }
+    }
+  }
   phase = (phase + 1) & 15;
   // software tone for the two passive buzzers (A0 = PC0, A1 = PC1), up to 2 at once; PC4/PC5 (I2C) untouched
   if (++toneDiv >= 3) { toneDiv = 0; toneLevel ^= 1; }
   uint8_t pc = toneLevel ? ((sndLeft ? 0x01 : 0) | (sndMiddle ? 0x02 : 0)) : 0;
   PORTC = (PORTC & ~0x03) | pc;
-  if (++servoTick >= 312) servoTick = 0;
-  if (servoTick < gateTicks[0]) PORTD |= 0x80; else PORTD &= ~0x80;   // D7
-  if (servoTick < gateTicks[1]) PORTB |= 0x10; else PORTB &= ~0x10;   // D12
   uint16_t w = ((phase < YELLOW_GREEN_PHASES) ? wFull : wDim) | buzBits;
   if (w != isrLast) { isrLast = w; shiftFast(w); }
 }
@@ -339,6 +379,8 @@ void setup() {
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
+  setGateUs(0, GATE_NEUTRAL_US);   // hold both gates at neutral (re-mounting the arms)
+  setGateUs(1, GATE_NEUTRAL_US);
   startLedIsr();
 }
 
@@ -349,9 +391,7 @@ void loop() {
     if (millis() - lastGate >= 1500) {
       lastGate = millis();
       open = !open;
-      noInterrupts();
-      for (uint8_t g = 0; g < 2; g++) gateTicks[g] = open ? GATE_OPEN[g] : GATE_CLOSED[g];
-      interrupts();
+      for (uint8_t g = 0; g < 2; g++) setGateUs(g, open ? GATE_OPEN_US[g] : GATE_CLOSED_US[g]);
     }
   }
   if (false && REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
