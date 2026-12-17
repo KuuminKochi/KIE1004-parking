@@ -387,14 +387,15 @@ void setup() {
 }
 
 // Gate button on A2 (other leg to GND, internal pull-up): each press toggles both gates open/closed.
-// Two gate buttons, one per gate. A2 (left, active high) toggles gate 1 (D12); A3 (right, active low,
-// internal pull-up, other leg to GND) toggles gate 0 (D7). Each press toggles that gate open/closed.
+// Two gate buttons, one per gate. A2 (left, active low) toggles gate 1 (D12); A3 (right, active high,
+// 4.7k pull-down) toggles gate 0 (D7). Each press toggles that gate open/closed. Swapped 17 Dec: the
+// A2 gate moved by itself with active-high logic.
 bool gateOpen[2] = {false, false};   // both start closed
 
 struct Button { uint8_t pin; bool activeHigh; uint8_t gate; bool lastRaw, stable; unsigned long changed; };
 Button buttons[2] = {
-  {A2, GATE_ACTIVE_HIGH, 1, false, false, 0},   // left button -> D12 gate
-  {A3, false,            0, true,  true,  0},   // right button -> D7 gate (active low)
+  {A2, false, 1, true,  true,  0},   // left button -> D12 gate, active LOW (A2 to GND, internal pull-up)
+  {A3, true,  0, false, false, 0},   // right button -> D7 gate, active HIGH (A3 to 5V + 4.7k pull-down to GND)
 };
 
 void initButtons() {
