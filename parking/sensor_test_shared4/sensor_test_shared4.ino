@@ -200,7 +200,7 @@ void shiftFast(uint16_t w) {
 
 // Servo gates, driven from this ISR (the Servo library would take Timer1 and clash with it).
 // Gate 1 = D7 (PD7), gate 2 = D12 (PB4). 20 ms frame = 312 ticks of ~64 us; pulse = ticks * 64 us.
-const uint8_t GATE_CLOSED_TICKS = 18;  // ~1.15 ms
+const uint8_t GATE_CLOSED_TICKS = 14;  // ~0.9 ms (was 18, user wanted it to close farther)
 const uint8_t GATE_OPEN_TICKS = 28;    // ~1.8 ms  (tune both to your gate's travel)
 const uint8_t GATE_NEUTRAL_TICKS = 23; // ~1.47 ms = servo centre
 const bool SERVO_TEST = false;         // true = both gates keep opening and closing
