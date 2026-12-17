@@ -200,11 +200,12 @@ void shiftFast(uint16_t w) {
 
 // Servo gates, driven from this ISR (the Servo library would take Timer1 and clash with it).
 // Gate 1 = D7 (PD7), gate 2 = D12 (PB4). 20 ms frame = 312 ticks of ~64 us; pulse = ticks * 64 us.
-const uint8_t GATE_CLOSED_TICKS = 14;  // ~0.9 ms (was 18, user wanted it to close farther)
-const uint8_t GATE_OPEN_TICKS = 28;    // ~1.8 ms  (tune both to your gate's travel)
+// Per gate [D7, D12]. D7's servo is mounted the other way round, so its numbers are mirrored around neutral (23).
+const uint8_t GATE_CLOSED[2] = {32, 14};  // ~2.05 ms / ~0.9 ms
+const uint8_t GATE_OPEN[2] = {18, 28};    // ~1.15 ms / ~1.8 ms  (tune to your gates' travel)
 const uint8_t GATE_NEUTRAL_TICKS = 23; // ~1.47 ms = servo centre
 const bool SERVO_TEST = false;         // true = both gates keep opening and closing
-volatile uint8_t gateTicks[2] = {GATE_CLOSED_TICKS, GATE_CLOSED_TICKS};  // gates start closed (test)
+volatile uint8_t gateTicks[2] = {GATE_CLOSED[0], GATE_CLOSED[1]};  // gates start closed (test)
 uint16_t servoTick = 0;
 
 volatile bool sndLeft = false, sndMiddle = false;  // gate the ~2.6 kHz square wave on A0 / A1
@@ -348,8 +349,9 @@ void loop() {
     if (millis() - lastGate >= 1500) {
       lastGate = millis();
       open = !open;
-      uint8_t t = open ? GATE_OPEN_TICKS : GATE_CLOSED_TICKS;
-      noInterrupts(); gateTicks[0] = t; gateTicks[1] = t; interrupts();
+      noInterrupts();
+      for (uint8_t g = 0; g < 2; g++) gateTicks[g] = open ? GATE_OPEN[g] : GATE_CLOSED[g];
+      interrupts();
     }
   }
   if (false && REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
