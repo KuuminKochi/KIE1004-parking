@@ -88,6 +88,13 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 //   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 5, 4}, {14, 13, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
+// One buzzer per space: right = ACTIVE on 595 bit 9 (second chip, QB, shrill ~2.6 kHz), left = A0 and
+// middle = A1 (passive, so the ISR plays a ~2.6 kHz square wave to match the right one).
+const uint8_t BUZZ_BIT_RIGHT = 9;
+const uint8_t BUZZ_LEFT = A0;
+const uint8_t BUZZ_MIDDLE = A1;
+volatile uint16_t buzBits = 0;   // OR-ed into every word the ISR shifts out
+const bool BUZZER_TEST = false;  // true = at boot sound right, left, middle buzzer 0.6 s each
 const bool BOOT_TEST = false;  // true = run the LED self-test at power-up (~10 s)
 const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_TO = 7;     // last bit of the walk
@@ -176,7 +183,7 @@ void ledSelfTest() {
 
 const uint8_t YELLOW_GREEN_PHASES = 5;  // green phases of 16 in yellow: 4 = orangy, 6 = too green, 1-2 = red, 16 = yellowish-green
 
-// Timer1 ISR (4 kHz) multiplexes the dimmed-green word so yellow looks yellow, even while
+// Timer1 ISR (~15.6 kHz) multiplexes the dimmed-green word so yellow looks yellow, even while
 // pingAll() blocks. Uses direct PORTB writes (D8=SER PB0, D9=SRCLK PB1, D10=RCLK PB2).
 // Timer1 is used instead of Timer2 so tone() stays free for the buzzer.
 volatile uint16_t wFull = 0, wDim = 0;
@@ -191,9 +198,16 @@ void shiftFast(uint16_t w) {
   PORTB |= 0x04; PORTB &= ~0x04;
 }
 
+volatile bool sndLeft = false, sndMiddle = false;  // gate the ~2.6 kHz square wave on A0 / A1
+uint8_t toneDiv = 0, toneLevel = 0;
+
 ISR(TIMER1_COMPA_vect) {
   phase = (phase + 1) & 15;
-  uint16_t w = (phase < YELLOW_GREEN_PHASES) ? wFull : wDim;
+  // software tone for the two passive buzzers (A0 = PC0, A1 = PC1), up to 2 at once; PC4/PC5 (I2C) untouched
+  if (++toneDiv >= 3) { toneDiv = 0; toneLevel ^= 1; }
+  uint8_t pc = toneLevel ? ((sndLeft ? 0x01 : 0) | (sndMiddle ? 0x02 : 0)) : 0;
+  PORTC = (PORTC & ~0x03) | pc;
+  uint16_t w = ((phase < YELLOW_GREEN_PHASES) ? wFull : wDim) | buzBits;
   if (w != isrLast) { isrLast = w; shiftFast(w); }
 }
 
@@ -201,7 +215,7 @@ void startLedIsr() {
   noInterrupts();
   TCCR1A = 0;
   TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);  // CTC, /64
-  OCR1A = 62;                                          // 16 MHz / 64 / 63 = ~4 kHz, 16 phases = ~250 Hz
+  OCR1A = 15;                                          // 16 MHz / 64 / 16 = ~15.6 kHz tick; tone = tick / 6 = ~2.6 kHz
   TCNT1 = 0;
   TIMSK1 = (1 << OCIE1A);
   interrupts();
@@ -239,6 +253,22 @@ void updateLeds() {
   interrupts();
 }
 
+// Warning pattern per space: green = silent, yellow = 100 ms beep every 800 ms, red = every 200 ms.
+// LED index l: 0 = right, 1 = left, 2 = middle (same as LED_BITS / band[]).
+void updateBuzzer() {
+  bool on[3];
+  for (uint8_t l = 0; l < 3; l++) {
+    int8_t b = band[l];
+    on[l] = (b >= 1) && ((millis() % ((b == 2) ? 200 : 800)) < 100);
+  }
+  sndLeft = on[1];
+  sndMiddle = on[2];
+  uint16_t bits = on[0] ? ((uint16_t)1 << BUZZ_BIT_RIGHT) : 0;
+  noInterrupts();
+  buzBits = bits;
+  interrupts();
+}
+
 void setup() {
   Serial.begin(9600);
   Wire.begin();
@@ -262,6 +292,20 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
+  pinMode(BUZZ_LEFT, OUTPUT);
+  pinMode(BUZZ_MIDDLE, OUTPUT);
+  digitalWrite(BUZZ_LEFT, LOW);
+  digitalWrite(BUZZ_MIDDLE, LOW);
+  if (BUZZER_TEST) {
+    lcd->clear();
+    lcd->print("buzzer test");
+    lcd->setCursor(0, 1); lcd->print("right (595 b9)  ");
+    shiftWord((uint16_t)1 << BUZZ_BIT_RIGHT); delay(600); shiftWord(0);
+    lcd->setCursor(0, 1); lcd->print("left (A0)       ");
+    tone(BUZZ_LEFT, 2600, 600); delay(700);
+    lcd->setCursor(0, 1); lcd->print("middle (A1)     ");
+    tone(BUZZ_MIDDLE, 2600, 600); delay(700);
+  }
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
@@ -279,6 +323,7 @@ void loop() {
     pingAll();
     show();
     updateLeds();
+    updateBuzzer();
     for (uint8_t i = 0; i < N; i++) {
       Serial.print(cm[i]);
       Serial.print(i < N - 1 ? ',' : '\n');
