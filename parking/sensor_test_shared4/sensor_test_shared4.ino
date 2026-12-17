@@ -107,15 +107,38 @@ const int DANGER_BELOW = 6;   // d < 6   -> red; in between -> yellow
 // Sensor -> LED: A = right, B = left, C = middle; D has no LED. No echo (-1) = LED off.
 const uint8_t SENSOR_LED[3] = {0, 1, 2};  // index into LED_BITS
 
+const int HYST = 2;                 // cm a reading must cross a threshold by before the band changes
+const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the LED goes off
+int8_t band[3] = {-1, -1, -1};      // -1 off, 0 safe (green), 1 caution (yellow), 2 danger (red)
+uint8_t miss[3] = {0, 0, 0};
+uint16_t lastWord = 0xFFFF;
+unsigned long lastLatch = 0;
+
 void updateLeds() {
   uint16_t w = 0;
   for (uint8_t l = 0; l < 3; l++) {
     int d = cm[SENSOR_LED[l]];
-    if (d < 0) continue;
-    bool red = d <= SAFE_ABOVE, green = d >= DANGER_BELOW;
-    w |= colour(l, false, green, red);
+    if (d < 0) {
+      if (miss[l] < MISS_LIMIT) miss[l]++;
+      if (miss[l] >= MISS_LIMIT) band[l] = -1;     // keep the old band until enough misses
+    } else {
+      miss[l] = 0;
+      int8_t b = band[l];
+      // hysteresis: from a band, only leave it once past its edge by HYST
+      int8_t want = d > SAFE_ABOVE ? 0 : (d < DANGER_BELOW ? 2 : 1);
+      if (b < 0) b = want;
+      else if (want < b && d > (b == 2 ? DANGER_BELOW : SAFE_ABOVE) + HYST) b = want;
+      else if (want > b && d < (b == 0 ? SAFE_ABOVE : DANGER_BELOW) - HYST) b = want;
+      band[l] = b;
+    }
+    if (band[l] >= 0) w |= colour(l, false, band[l] != 2, band[l] != 0);
   }
-  shiftWord(w);
+  // only touch the 595s when something changed (and refresh once a second)
+  if (w != lastWord || millis() - lastLatch > 1000) {
+    shiftWord(w);
+    lastWord = w;
+    lastLatch = millis();
+  }
 }
 
 // Right LED first, then left, then middle: red, yellow (G+R), green, 0.8 s each.
