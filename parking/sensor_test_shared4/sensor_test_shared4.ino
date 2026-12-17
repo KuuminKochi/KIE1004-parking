@@ -128,6 +128,16 @@ const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the L
 int8_t band[3] = {-1, -1, -1};      // -1 off, 0 safe (green), 1 caution (yellow), 2 danger (red)
 uint8_t miss[3] = {0, 0, 0};
 
+// Parked = a car that has stopped: occupied (yellow/red) and the distance has stayed within STABLE_CM
+// for STABLE_MS. Parked spaces show BLUE and stop beeping. A parked car counts as moving again if it
+// moves more than LEAVE_CM, or the space goes green / loses the echo.
+const int STABLE_CM = 2;
+const unsigned long STABLE_MS = 3000;
+const int LEAVE_CM = 4;
+bool parked[3] = {false, false, false};
+int refCm[3] = {0, 0, 0};
+unsigned long stableSince[3] = {0, 0, 0};
+
 // Right LED first, then left, then middle: red, yellow (G+R), green, 0.8 s each.
 void ledMapTest() {
   lcd->clear();
@@ -294,7 +304,22 @@ void updateLeds() {
       else if (want > b && d < (b == 0 ? SAFE_ABOVE : DANGER_BELOW) - HYST) b = want;
       band[l] = b;
     }
+    if (band[l] < 1) { parked[l] = false; stableSince[l] = 0; }           // free or no echo: not parked
+    else if (d >= 0) {
+      if (parked[l]) {
+        if (abs(d - refCm[l]) > LEAVE_CM) { parked[l] = false; refCm[l] = d; stableSince[l] = millis(); }
+      } else if (stableSince[l] == 0 || abs(d - refCm[l]) > STABLE_CM) {
+        refCm[l] = d; stableSince[l] = millis();                         // moved: restart the timer
+      } else if (millis() - stableSince[l] >= STABLE_MS) {
+        parked[l] = true;
+      }
+    }
     if (band[l] < 0) continue;
+    if (parked[l]) {                                                      // parked: blue only
+      full |= colour(l, true, false, false);
+      dim |= colour(l, true, false, false);
+      continue;
+    }
     bool g = band[l] != 2, r = band[l] != 0;
     full |= colour(l, false, g, r);
     dim |= colour(l, false, g && band[l] != 1, r);  // yellow: green only in its short phase
@@ -313,7 +338,7 @@ void updateBuzzer() {
   bool on[3];
   for (uint8_t l = 0; l < 3; l++) {
     int8_t b = band[l];
-    on[l] = (b >= 1) && ((millis() % ((b == 2) ? 200 : 800)) < 100);
+    on[l] = (b >= 1) && !parked[l] && ((millis() % ((b == 2) ? 200 : 800)) < 100);
   }
   sndLeft = on[1];
   sndMiddle = on[2];
