@@ -167,7 +167,7 @@ void ledSelfTest() {
   delay(800);
 }
 
-const uint8_t YELLOW_GREEN_PHASES = 16;  // green phases of 16 in yellow: 16 = full (no dimming). 1 made yellow look red.
+const uint8_t YELLOW_GREEN_PHASES = 2;  // green phases of 16 in yellow: 16 = full, 1 looked red, 4 looked unchanged
 
 // Timer1 ISR (4 kHz) multiplexes the dimmed-green word so yellow looks yellow, even while
 // pingAll() blocks. Uses direct PORTB writes (D8=SER PB0, D9=SRCLK PB1, D10=RCLK PB2).
