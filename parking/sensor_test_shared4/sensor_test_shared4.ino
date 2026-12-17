@@ -87,7 +87,9 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 // here if the LCD labels in ledSelfTest() disagree with what lights.
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 4, 5}, {13, 14, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const bool WALK_TEST = false;  // true = old raw 16-bit walk
+const bool WALK_TEST = true;   // true = raw bit walk (to find the middle LED's bits)
+const uint8_t WALK_FROM = 6;   // first bit of the walk
+const unsigned WALK_MS = 1200; // time per bit
 
 uint16_t colour(uint8_t led, bool b, bool g, bool r) {
   return ((uint16_t)b << LED_BITS[led][0]) | ((uint16_t)g << LED_BITS[led][1]) |
@@ -125,7 +127,7 @@ void ledSelfTest() {
   if (!WALK_TEST) { ledMapTest(); return; }
   lcd->clear();
   lcd->print("595 test");
-  for (uint8_t n = 0; n < 16; n++) {
+  for (uint8_t n = WALK_FROM; n < 16; n++) {
     lcd->setCursor(0, 1);
     lcd->print("bit ");
     lcd->print(n);
@@ -135,7 +137,7 @@ void ledSelfTest() {
     lcd->print(n % 8);
     lcd->print("  ");
     shiftWord((uint16_t)1 << n);
-    delay(500);
+    delay(WALK_MS);
   }
   lcd->setCursor(0, 1);
   lcd->print("all on          ");
