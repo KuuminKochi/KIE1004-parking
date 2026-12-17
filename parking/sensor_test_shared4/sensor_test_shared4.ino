@@ -109,6 +109,10 @@ const int DANGER_BELOW = 5;   // d < 5       -> red; 5 to 9 -> yellow
 // LED follows C, the left LED follows A, the middle LED follows B. D has no LED. No echo = off.
 const uint8_t SENSOR_LED[3] = {2, 0, 1};  // [right,left,middle LED] -> sensor index (A=0..)
 
+#ifndef ALL_ON_TEST
+#define ALL_ON_TEST 0   // build with -DALL_ON_TEST=1 to hold every LED colour on (wiring check)
+#endif
+const uint16_t ALL_LED_BITS = 0xE03F;  // bits 0-5 and 13-15 = every LED leg (not the spare outputs)
 const int HYST = 1;                 // cm a reading must cross a threshold by before the band changes
 const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the LED goes off
 int8_t band[3] = {-1, -1, -1};      // -1 off, 0 safe (green), 1 caution (yellow), 2 danger (red)
@@ -224,6 +228,7 @@ void updateLeds() {
     full |= colour(l, false, g, r);
     dim |= colour(l, false, g && band[l] != 1, r);  // yellow: green only in its short phase
   }
+  if (ALL_ON_TEST) full = dim = ALL_LED_BITS;
   noInterrupts();
   wFull = full;
   wDim = dim;
