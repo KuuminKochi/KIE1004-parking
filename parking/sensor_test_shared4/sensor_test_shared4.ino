@@ -202,6 +202,7 @@ void shiftFast(uint16_t w) {
 // Gate 0 = D7 (PD7), gate 1 = D12 (PB4). 20 ms frame = 312 ticks of 64 us. Rising edges are on tick
 // boundaries (gate 1 is staggered 160 ticks after gate 0 so the two never overlap); the falling edge
 // uses Timer1 compare B, which gives 4 us resolution (~0.2 degrees) instead of 64 us.
+const bool GATE_ACTIVE_HIGH = true;   // true: button to 5V + 4.7k pull-down on A2; false: button to GND, internal pull-up
 const uint8_t GATE_BUTTON = A2;   // gate button: A2 to GND, internal pull-up
 const uint16_t GATE_NEUTRAL_US = 1500;
 const int16_t GATE_TRIM_US[2] = {0, 0};           // per-servo centre offset, +/- a few tens of us
@@ -360,7 +361,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  pinMode(GATE_BUTTON, INPUT_PULLUP);
+  pinMode(GATE_BUTTON, GATE_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);  // active high: external pull-down (4.7k to GND), no internal pull-up
   pinMode(7, OUTPUT);
   pinMode(12, OUTPUT);
   pinMode(BUZZ_LEFT, OUTPUT);
@@ -394,7 +395,7 @@ void updateGateButton() {
   static bool lastRaw = HIGH, stable = HIGH, init = false;
   static unsigned long changed = 0;
   bool raw = digitalRead(GATE_BUTTON);
-  if (!init) { init = true; buttonIdle = raw; lastRaw = stable = raw; }   // assume not pressed at power-up
+  if (!init) { init = true; buttonIdle = GATE_ACTIVE_HIGH ? LOW : HIGH; lastRaw = stable = buttonIdle; }
   if (raw != lastRaw) { lastRaw = raw; changed = millis(); }
   if (millis() - changed >= 40 && raw != stable) {      // 40 ms debounce
     stable = raw;
