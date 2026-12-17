@@ -83,12 +83,12 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 }
 
 // LED -> 595 bit map [B, G, R], from the user's walk on 2026-12-17 (after rewiring):
-//   right: 0 = G, 2 = R (CONFIRMED); 1 = B (inferred)
+//   right: 0 = B, 1 = G, 2 = R (CONFIRMED, user 17 Dec after more rewiring)
 //   left:  5 = G, 4 = B (CONFIRMED-ish); 3 = R (inferred)
 //   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
-const uint8_t LED_BITS[3][3] = {{1, 0, 2}, {4, 5, 3}, {14, 13, 15}};  // [right,left,middle][B,G,R]  // [right,left,middle][B,G,R]
+const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {4, 5, 3}, {14, 13, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const bool WALK_TEST = true;   // true = raw bit walk (to find the middle LED's bits)
+const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_TO = 7;     // last bit of the walk
 const uint8_t WALK_FROM = 0;   // first bit of the walk
 const unsigned WALK_MS = 2000; // time per bit
