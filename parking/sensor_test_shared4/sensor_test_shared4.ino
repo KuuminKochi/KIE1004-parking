@@ -110,9 +110,12 @@ const int DANGER_BELOW = 5;   // d < 5       -> red; 5 to 9 -> yellow
 const uint8_t SENSOR_LED[3] = {2, 0, 1};  // [right,left,middle LED] -> sensor index (A=0..)
 
 #ifndef ALL_ON_TEST
-#define ALL_ON_TEST 0   // build with -DALL_ON_TEST=1 to hold every LED colour on (wiring check)
+#define ALL_ON_TEST 0   // wiring check, build with -D: 1 = all colours on, 2 = red only, 3 = green only, 4 = blue only
 #endif
-const uint16_t ALL_LED_BITS = 0xE03F;  // bits 0-5 and 13-15 = every LED leg (not the spare outputs)
+const uint16_t ALL_LED_BITS = (ALL_ON_TEST == 2) ? 0x8014   // red:   bits 2, 4, 15
+                            : (ALL_ON_TEST == 3) ? 0x2022   // green: bits 1, 5, 13
+                            : (ALL_ON_TEST == 4) ? 0x4009   // blue:  bits 0, 3, 14
+                            : 0xE03F;                       // every LED leg (not the spare outputs)
 const int HYST = 1;                 // cm a reading must cross a threshold by before the band changes
 const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the LED goes off
 int8_t band[3] = {-1, -1, -1};      // -1 off, 0 safe (green), 1 caution (yellow), 2 danger (red)
