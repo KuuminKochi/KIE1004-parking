@@ -392,15 +392,15 @@ bool buttonIdle = HIGH;   // level at power-up; a press is any change from it, s
 
 void updateGateButton() {
   static bool lastRaw = HIGH, stable = HIGH, init = false;
-  static unsigned long changed = 0, lastDbg = 0;
+  static unsigned long changed = 0;
   bool raw = digitalRead(GATE_BUTTON);
   if (!init) { init = true; buttonIdle = raw; lastRaw = stable = raw; }   // assume not pressed at power-up
-  if (millis() - lastDbg >= 1000) { lastDbg = millis(); Serial.print("A2 level "); Serial.print(raw); Serial.print(" idle "); Serial.println(buttonIdle); }
-  if (raw != lastRaw) { lastRaw = raw; changed = millis(); Serial.println(raw ? "A2 HIGH" : "A2 LOW"); }
+  if (raw != lastRaw) { lastRaw = raw; changed = millis(); }
   if (millis() - changed >= 40 && raw != stable) {      // 40 ms debounce
     stable = raw;
     if (stable != buttonIdle) {                         // pressed
       gatesOpen = !gatesOpen;
+      Serial.println(gatesOpen ? "gates OPEN" : "gates CLOSED");
       for (uint8_t g = 0; g < 2; g++) setGateUs(g, gatesOpen ? GATE_OPEN_US[g] : GATE_CLOSED_US[g]);
     }
   }
