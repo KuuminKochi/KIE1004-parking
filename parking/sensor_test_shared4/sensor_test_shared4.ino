@@ -105,8 +105,9 @@ uint16_t colour(uint8_t led, bool b, bool g, bool r) {
 // Original plan was 30/15; one data point only, adjust after more measuring.
 const int SAFE_ABOVE = 15;    // d > 15  -> green
 const int DANGER_BELOW = 6;   // d < 6   -> red; in between -> yellow
-// Sensor -> LED: A = right, B = left, C = middle; D has no LED. No echo (-1) = LED off.
-const uint8_t SENSOR_LED[3] = {0, 1, 2};  // index into LED_BITS
+// Sensor -> LED. Physically A = left space, B = middle, C = right (user, 17 Dec), so the right
+// LED follows C, the left LED follows A, the middle LED follows B. D has no LED. No echo = off.
+const uint8_t SENSOR_LED[3] = {2, 0, 1};  // [right,left,middle LED] -> sensor index (A=0..)
 
 const int HYST = 2;                 // cm a reading must cross a threshold by before the band changes
 const uint8_t MISS_LIMIT = 5;       // consecutive no-echo readings before the LED goes off
