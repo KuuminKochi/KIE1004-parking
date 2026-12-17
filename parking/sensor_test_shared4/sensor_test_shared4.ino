@@ -431,24 +431,24 @@ void updateGateButton() {
   }
 }
 
-// LCD: "Occupied:" and the letters of the occupied spaces (A, B, C = the sensors), or "nah" if none.
-// Occupied = that space's band is yellow or red (closer than the green edge), same as its LED.
+// LCD: "Occupied:" and the count of occupied spaces out of 3 (e.g. "2/3"), then the letters (A, B, C =
+// the sensors) of the occupied ones. Occupied = that space's band is yellow or red, same as its LED.
 void showOccupied() {
   static char last[17] = "";
-  char line[17] = "";
-  uint8_t n = 0;
+  char letters[8] = "";
+  uint8_t count = 0, n = 0;
   for (uint8_t s = 0; s < 3; s++) {
     for (uint8_t l = 0; l < 3; l++) {
       if (SENSOR_LED[l] == s && band[l] >= 1) {
-        if (n) line[n++] = ' ';
-        line[n++] = 'A' + s;
+        count++;
+        if (n) letters[n++] = ' ';
+        letters[n++] = 'A' + s;
       }
     }
   }
-  if (!n) { strcpy(line, "nah"); n = 3; }
-  line[n] = 0;
-  while (n < 16) line[n++] = ' ';        // pad to clear old characters
-  line[16] = 0;
+  letters[n] = 0;
+  char line[17];
+  snprintf(line, sizeof line, "%u/3  %-9s", count, letters);   // padded to clear old characters
   if (strcmp(line, last) == 0) return;   // only touch the LCD when it changes
   strcpy(last, line);
   lcd->setCursor(0, 0);
