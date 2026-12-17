@@ -111,7 +111,7 @@ uint16_t colour(uint8_t led, bool b, bool g, bool r) {
 // Distance bands in cm, set by the user on 17 Dec: 10+ green, 5-7 yellow, under 5 red
 // (8-9 is covered as yellow). Original plan was 30/15.
 const int SAFE_ABOVE = 9;     // d > 9 (10+)  -> green (idle readings sit at 12-22 cm)
-const int DANGER_BELOW = 5;   // d < 5       -> red; 5 to 9 -> yellow
+const int DANGER_BELOW = 3;   // d < 3       -> red; 3 to 9 -> yellow
 // Sensor -> LED. Physically A = left space, B = middle, C = right (user, 17 Dec), so the right
 // LED follows C, the left LED follows A, the middle LED follows B. D has no LED. No echo = off.
 const uint8_t SENSOR_LED[3] = {2, 0, 1};  // [right,left,middle LED] -> sensor index (A=0..)
