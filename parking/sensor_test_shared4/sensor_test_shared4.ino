@@ -88,9 +88,10 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 //   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
 const uint8_t LED_BITS[3][3] = {{1, 0, 2}, {4, 5, 3}, {14, 13, 15}};  // [right,left,middle][B,G,R]  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
+const bool WALK_TEST = true;   // true = raw bit walk (to find the middle LED's bits)
+const uint8_t WALK_TO = 7;     // last bit of the walk
 const uint8_t WALK_FROM = 0;   // first bit of the walk
-const unsigned WALK_MS = 1500; // time per bit
+const unsigned WALK_MS = 2000; // time per bit
 const unsigned long REPEAT_MS = 8000;  // re-run the LED test this long after it ends (0 = boot only)
 unsigned long lastLedTest = 0;
 
@@ -130,7 +131,7 @@ void ledSelfTest() {
   if (!WALK_TEST) { ledMapTest(); return; }
   lcd->clear();
   lcd->print("595 test");
-  for (uint8_t n = WALK_FROM; n < 16; n++) {
+  for (uint8_t n = WALK_FROM; n <= WALK_TO; n++) {
     lcd->setCursor(0, 1);
     lcd->print("bit ");
     lcd->print(n);
