@@ -268,7 +268,16 @@ void setup() {
   delay(1500);
   pinMode(BUZZER, OUTPUT);
   digitalWrite(BUZZER, LOW);
-  if (BUZZER_TEST) { digitalWrite(BUZZER, HIGH); delay(1000); digitalWrite(BUZZER, LOW); }
+  if (BUZZER_TEST) {  // 5 x (2 s HIGH, 2 s LOW) so a low-trigger buzzer also sounds; LCD says which
+    lcd->clear();
+    lcd->print("buzzer A1 test");
+    for (uint8_t i = 0; i < 5; i++) {
+      lcd->setCursor(0, 1); lcd->print("A1 HIGH         ");
+      digitalWrite(BUZZER, HIGH); delay(2000);
+      lcd->setCursor(0, 1); lcd->print("A1 LOW          ");
+      digitalWrite(BUZZER, LOW);  delay(2000);
+    }
+  }
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
