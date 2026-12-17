@@ -88,8 +88,12 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
 //   middle: 13 = G, 14 = B, 15 = R (CONFIRMED)
 const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 5, 4}, {14, 13, 15}};  // [right,left,middle][B,G,R]
 const char *LED_NAME[3] = {"right", "left", "middle"};
-const uint8_t BUZZER = A1;       // ACTIVE buzzer: signal = A1 (on/off, fixed pitch), other leg GND
-const bool BUZZER_TEST = true;   // true = 1 s on at boot
+// One buzzer per space (all driven on/off): right = 595 bit 9 (second chip, QB), left = A0, middle = A1.
+const uint8_t BUZZ_BIT_RIGHT = 9;
+const uint8_t BUZZ_LEFT = A0;
+const uint8_t BUZZ_MIDDLE = A1;
+volatile uint16_t buzBits = 0;   // OR-ed into every word the ISR shifts out
+const bool BUZZER_TEST = true;   // true = at boot sound right, left, middle buzzer 0.6 s each
 const bool BOOT_TEST = false;  // true = run the LED self-test at power-up (~10 s)
 const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_TO = 7;     // last bit of the walk
@@ -188,7 +192,7 @@ void shiftFast(uint16_t w) {
 
 ISR(TIMER1_COMPA_vect) {
   phase = (phase + 1) & 15;
-  uint16_t w = (phase < YELLOW_GREEN_PHASES) ? wFull : wDim;
+  uint16_t w = ((phase < YELLOW_GREEN_PHASES) ? wFull : wDim) | buzBits;
   if (w != isrLast) { isrLast = w; shiftFast(w); }
 }
 
@@ -233,14 +237,20 @@ void updateLeds() {
   interrupts();
 }
 
-// Warning pattern: one shared active buzzer follows the worst band of spaces 1-3.
-// Green = silent, yellow = 100 ms beep every 800 ms, red = 100 ms beep every 200 ms.
+// Warning pattern per space: green = silent, yellow = 100 ms beep every 800 ms, red = every 200 ms.
+// LED index l: 0 = right, 1 = left, 2 = middle (same as LED_BITS / band[]).
 void updateBuzzer() {
-  int8_t worst = -1;
-  for (uint8_t l = 0; l < 3; l++) if (band[l] > worst) worst = band[l];
-  if (worst < 1) { digitalWrite(BUZZER, LOW); return; }  // green or no reading: silent
-  unsigned long period = (worst == 2) ? 200 : 800;
-  digitalWrite(BUZZER, (millis() % period) < 100);
+  bool on[3];
+  for (uint8_t l = 0; l < 3; l++) {
+    int8_t b = band[l];
+    on[l] = (b >= 1) && ((millis() % ((b == 2) ? 200 : 800)) < 100);
+  }
+  digitalWrite(BUZZ_LEFT, on[1]);
+  digitalWrite(BUZZ_MIDDLE, on[2]);
+  uint16_t bits = on[0] ? ((uint16_t)1 << BUZZ_BIT_RIGHT) : 0;
+  noInterrupts();
+  buzBits = bits;
+  interrupts();
 }
 
 void setup() {
@@ -266,17 +276,19 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  pinMode(BUZZER, OUTPUT);
-  digitalWrite(BUZZER, LOW);
-  if (BUZZER_TEST) {  // 5 x (2 s HIGH, 2 s LOW) so a low-trigger buzzer also sounds; LCD says which
+  pinMode(BUZZ_LEFT, OUTPUT);
+  pinMode(BUZZ_MIDDLE, OUTPUT);
+  digitalWrite(BUZZ_LEFT, LOW);
+  digitalWrite(BUZZ_MIDDLE, LOW);
+  if (BUZZER_TEST) {
     lcd->clear();
-    lcd->print("buzzer A1 test");
-    for (uint8_t i = 0; i < 5; i++) {
-      lcd->setCursor(0, 1); lcd->print("A1 HIGH         ");
-      digitalWrite(BUZZER, HIGH); delay(2000);
-      lcd->setCursor(0, 1); lcd->print("A1 LOW          ");
-      digitalWrite(BUZZER, LOW);  delay(2000);
-    }
+    lcd->print("buzzer test");
+    lcd->setCursor(0, 1); lcd->print("right (595 b9)  ");
+    shiftWord((uint16_t)1 << BUZZ_BIT_RIGHT); delay(600); shiftWord(0);
+    lcd->setCursor(0, 1); lcd->print("left (A0)       ");
+    digitalWrite(BUZZ_LEFT, HIGH); delay(600); digitalWrite(BUZZ_LEFT, LOW);
+    lcd->setCursor(0, 1); lcd->print("middle (A1)     ");
+    digitalWrite(BUZZ_MIDDLE, HIGH); delay(600); digitalWrite(BUZZ_MIDDLE, LOW);
   }
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
