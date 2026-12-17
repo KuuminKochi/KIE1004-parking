@@ -431,6 +431,32 @@ void updateGateButton() {
   }
 }
 
+// LCD: "Occupied:" and the letters of the occupied spaces (A, B, C = the sensors), or "nah" if none.
+// Occupied = that space's band is yellow or red (closer than the green edge), same as its LED.
+void showOccupied() {
+  static char last[17] = "";
+  char line[17] = "";
+  uint8_t n = 0;
+  for (uint8_t s = 0; s < 3; s++) {
+    for (uint8_t l = 0; l < 3; l++) {
+      if (SENSOR_LED[l] == s && band[l] >= 1) {
+        if (n) line[n++] = ' ';
+        line[n++] = 'A' + s;
+      }
+    }
+  }
+  if (!n) { strcpy(line, "nah"); n = 3; }
+  line[n] = 0;
+  while (n < 16) line[n++] = ' ';        // pad to clear old characters
+  line[16] = 0;
+  if (strcmp(line, last) == 0) return;   // only touch the LCD when it changes
+  strcpy(last, line);
+  lcd->setCursor(0, 0);
+  lcd->print("Occupied:       ");
+  lcd->setCursor(0, 1);
+  lcd->print(line);
+}
+
 void autoCloseGates() {
   for (uint8_t g = 0; g < 2; g++) {
     if (gateOpen[g] && millis() - openedAt[g] >= GATE_AUTO_CLOSE_MS) {
@@ -461,8 +487,8 @@ void loop() {
   if (millis() - lastPing >= GAP_MS) {
     lastPing = millis();
     pingAll();
-    show();
     updateLeds();
+    showOccupied();
     updateBuzzer();
     for (uint8_t i = 0; i < N; i++) {
       Serial.print(cm[i]);
