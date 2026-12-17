@@ -3,7 +3,7 @@
 // 2x 74HC595 daisy-chained for the RGB LEDs: SER = D8, SRCLK (clk) = D9, RCLK (latch) = D10,
 // SRCLR (reset, active LOW) = D11. Tie OE (pin 13) to GND, SRCLR (pin 10 on the chip) to D11.
 // Wire colours: grey = SRCLK (D9), purple = RCLK (D10), blue = SER (D8), green = SRCLR (D11)
-// v5: boot-time shift-register test walks one bit across all 16 outputs (see ledSelfTest)
+// v6: LEDs now follow distance (A=right, B=left, C=middle LED); 595 boot test kept
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 
@@ -92,12 +92,30 @@ const bool WALK_TEST = false;  // true = raw bit walk (to find the middle LED's 
 const uint8_t WALK_TO = 7;     // last bit of the walk
 const uint8_t WALK_FROM = 0;   // first bit of the walk
 const unsigned WALK_MS = 2000; // time per bit
-const unsigned long REPEAT_MS = 8000;  // re-run the LED test this long after it ends (0 = boot only)
+const unsigned long REPEAT_MS = 0;     // re-run the LED test this long after it ends (0 = boot only)
 unsigned long lastLedTest = 0;
 
 uint16_t colour(uint8_t led, bool b, bool g, bool r) {
   return ((uint16_t)b << LED_BITS[led][0]) | ((uint16_t)g << LED_BITS[led][1]) |
          ((uint16_t)r << LED_BITS[led][2]);
+}
+
+// Distance bands in cm, tuned for the bench model (user: 10 cm = yellow/caution, 17 Dec).
+// Original plan was 30/15; one data point only, adjust after more measuring.
+const int SAFE_ABOVE = 15;    // d > 15  -> green
+const int DANGER_BELOW = 6;   // d < 6   -> red; in between -> yellow
+// Sensor -> LED: A = right, B = left, C = middle; D has no LED. No echo (-1) = LED off.
+const uint8_t SENSOR_LED[3] = {0, 1, 2};  // index into LED_BITS
+
+void updateLeds() {
+  uint16_t w = 0;
+  for (uint8_t l = 0; l < 3; l++) {
+    int d = cm[SENSOR_LED[l]];
+    if (d < 0) continue;
+    bool red = d <= SAFE_ABOVE, green = d >= DANGER_BELOW;
+    w |= colour(l, false, green, red);
+  }
+  shiftWord(w);
 }
 
 // Right LED first, then left, then middle: red, yellow (G+R), green, 0.8 s each.
@@ -191,6 +209,7 @@ void loop() {
     lastPing = millis();
     pingAll();
     show();
+    updateLeds();
     for (uint8_t i = 0; i < N; i++) {
       Serial.print(cm[i]);
       Serial.print(i < N - 1 ? ',' : '\n');
