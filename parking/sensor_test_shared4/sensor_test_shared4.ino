@@ -90,6 +90,8 @@ const char *LED_NAME[3] = {"right", "left", "middle"};
 const bool WALK_TEST = true;   // true = raw bit walk (to find the middle LED's bits)
 const uint8_t WALK_FROM = 6;   // first bit of the walk
 const unsigned WALK_MS = 1200; // time per bit
+const unsigned long REPEAT_MS = 8000;  // re-run the LED test this long after it ends (0 = boot only)
+unsigned long lastLedTest = 0;
 
 uint16_t colour(uint8_t led, bool b, bool g, bool r) {
   return ((uint16_t)b << LED_BITS[led][0]) | ((uint16_t)g << LED_BITS[led][1]) |
@@ -174,9 +176,15 @@ void setup() {
   delay(1500);
   ledSelfTest();
   lcd->clear();
+  lastLedTest = millis();
 }
 
 void loop() {
+  if (REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
+    ledSelfTest();
+    lcd->clear();
+    lastLedTest = millis();
+  }
   if (millis() - lastPing >= GAP_MS) {
     lastPing = millis();
     pingAll();
