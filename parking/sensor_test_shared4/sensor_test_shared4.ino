@@ -82,9 +82,47 @@ void ledReset() {  // async clear of the shift registers, then latch the empty s
   digitalWrite(RCLK, LOW);
 }
 
+// LED -> 595 bit map. Guessed from the 16-bit walk on 2026-12-17: right LED = bits 0-2,
+// left = bits 3-5, middle = bits 13-15, each in order B, G, R. UNCONFIRMED: fix the numbers
+// here if the LCD labels in ledSelfTest() disagree with what lights.
+const uint8_t LED_BITS[3][3] = {{0, 1, 2}, {3, 4, 5}, {13, 14, 15}};  // [right,left,middle][B,G,R]
+const char *LED_NAME[3] = {"right", "left", "middle"};
+const bool WALK_TEST = false;  // true = old raw 16-bit walk
+
+uint16_t colour(uint8_t led, bool b, bool g, bool r) {
+  return ((uint16_t)b << LED_BITS[led][0]) | ((uint16_t)g << LED_BITS[led][1]) |
+         ((uint16_t)r << LED_BITS[led][2]);
+}
+
+// Right LED first, then left, then middle: blue, green, red, yellow (G+R), 0.8 s each.
+void ledMapTest() {
+  lcd->clear();
+  lcd->print("LED map test");
+  const char *cn[4] = {"blue  ", "green ", "red   ", "yellow"};
+  for (uint8_t l = 0; l < 3; l++) {
+    for (uint8_t c = 0; c < 4; c++) {
+      lcd->setCursor(0, 1);
+      lcd->print(LED_NAME[l]);
+      lcd->print(' ');
+      lcd->print(cn[c]);
+      lcd->print("   ");
+      shiftWord(colour(l, c == 0, c == 1 || c == 3, c == 2 || c == 3));
+      delay(800);
+    }
+    shiftWord(0);
+    delay(300);
+  }
+  shiftWord(0xFFFF);
+  lcd->setCursor(0, 1);
+  lcd->print("all on          ");
+  delay(1000);
+  ledReset();
+}
+
 // Boot-time check: walk one bit across all 16 outputs (0.5 s each, LCD shows the bit number),
 // then everything on, then clear with the reset pin. ~10 s, blocking.
 void ledSelfTest() {
+  if (!WALK_TEST) { ledMapTest(); return; }
   lcd->clear();
   lcd->print("595 test");
   for (uint8_t n = 0; n < 16; n++) {
