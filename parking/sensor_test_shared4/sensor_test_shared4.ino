@@ -1,7 +1,8 @@
 // Parking bench test v3: 4x HC-SR04 on ONE shared TRIG, echoes read in parallel
 // Pins: TRIG (all four joined) = D2; ECHO A/B/C/D = D3/D4/D5/D6; LCD SDA/SCL = A4/A5
-// RGB LEDs (common cathode, red + green only): spaces 1-3 R/G = D8/D9, D10/D11, D12/D13
-// v4: adds an RGB self-test at boot (see rgbSelfTest); LEDs are not driven by distance yet
+// 2x 74HC595 daisy-chained for the RGB LEDs: SER = D8, SRCLK (clk) = D9, RCLK (latch) = D10,
+// SRCLR (reset, active LOW) = D11. Tie OE (pin 13) to GND, SRCLR (pin 10 on the chip) to D11.
+// v5: boot-time shift-register test walks one bit across all 16 outputs (see ledSelfTest)
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 
@@ -11,8 +12,10 @@ const uint8_t ECHO_MASK[N] = {1 << 3, 1 << 4, 1 << 5, 1 << 6};  // PORTD bits = 
 const unsigned long TIMEOUT_US = 25000;
 const unsigned long GAP_MS = 60;
 
-const uint8_t LED_RED[3]   = {8, 10, 12};
-const uint8_t LED_GREEN[3] = {9, 11, 13};
+const uint8_t SER = 8;     // 595 pin 14 (DS)
+const uint8_t SRCLK = 9;   // 595 pin 11 (shift clock)
+const uint8_t RCLK = 10;   // 595 pin 12 (latch)
+const uint8_t SRCLR = 11;  // 595 pin 10 (reset, active LOW)
 
 LiquidCrystal_I2C *lcd;
 unsigned long lastPing = 0;
@@ -58,34 +61,51 @@ void show() {
   lcd->print(line);
 }
 
-void setLed(uint8_t s, bool r, bool g) {
-  digitalWrite(LED_RED[s], r);
-  digitalWrite(LED_GREEN[s], g);
+// Shift 16 bits out, MSB first, then latch. Bit n = Q(n%8) of chip n/8; the chip wired to
+// the Uno (its QH' to the second chip's SER) is the one that ends up holding bits 8-15.
+void shiftWord(uint16_t w) {
+  for (int8_t i = 15; i >= 0; i--) {
+    digitalWrite(SER, (w >> i) & 1);
+    digitalWrite(SRCLK, HIGH);
+    digitalWrite(SRCLK, LOW);
+  }
+  digitalWrite(RCLK, HIGH);
+  digitalWrite(RCLK, LOW);
 }
 
-// Boot-time check: each pin alone, then all spaces green / yellow / red. ~9 s, blocking.
-void rgbSelfTest() {
+void ledReset() {  // async clear of the shift registers, then latch the empty state
+  digitalWrite(SRCLR, LOW);
+  delayMicroseconds(5);
+  digitalWrite(SRCLR, HIGH);
+  digitalWrite(RCLK, HIGH);
+  digitalWrite(RCLK, LOW);
+}
+
+// Boot-time check: walk one bit across all 16 outputs (0.5 s each, LCD shows the bit number),
+// then everything on, then clear with the reset pin. ~10 s, blocking.
+void ledSelfTest() {
   lcd->clear();
-  lcd->print("RGB test");
-  for (uint8_t s = 0; s < 3; s++) {
+  lcd->print("595 test");
+  for (uint8_t n = 0; n < 16; n++) {
     lcd->setCursor(0, 1);
-    lcd->print("space ");
-    lcd->print(s + 1);
-    lcd->print(" R   ");
-    setLed(s, HIGH, LOW);  delay(800);
-    lcd->setCursor(8, 1);
-    lcd->print("G");
-    setLed(s, LOW, HIGH);  delay(800);
-    setLed(s, LOW, LOW);
+    lcd->print("bit ");
+    lcd->print(n);
+    lcd->print(" chip");
+    lcd->print(n / 8 + 1);
+    lcd->print(" Q");
+    lcd->print(n % 8);
+    lcd->print("  ");
+    shiftWord((uint16_t)1 << n);
+    delay(500);
   }
-  const char *name[3] = {"all green ", "all yellow", "all red   "};
-  for (uint8_t c = 0; c < 3; c++) {
-    lcd->setCursor(0, 1);
-    lcd->print(name[c]);
-    for (uint8_t s = 0; s < 3; s++) setLed(s, c != 0, c != 2);
-    delay(1000);
-  }
-  for (uint8_t s = 0; s < 3; s++) setLed(s, LOW, LOW);
+  lcd->setCursor(0, 1);
+  lcd->print("all on          ");
+  shiftWord(0xFFFF);
+  delay(1000);
+  lcd->setCursor(0, 1);
+  lcd->print("reset pin       ");
+  ledReset();
+  delay(800);
 }
 
 void setup() {
@@ -93,11 +113,12 @@ void setup() {
   Wire.begin();
   pinMode(TRIG, OUTPUT);
   for (uint8_t i = 3; i <= 6; i++) pinMode(i, INPUT);
-  for (uint8_t s = 0; s < 3; s++) {
-    pinMode(LED_RED[s], OUTPUT);
-    pinMode(LED_GREEN[s], OUTPUT);
-    setLed(s, LOW, LOW);
-  }
+  pinMode(SER, OUTPUT);
+  pinMode(SRCLK, OUTPUT);
+  pinMode(RCLK, OUTPUT);
+  pinMode(SRCLR, OUTPUT);
+  digitalWrite(SRCLR, HIGH);
+  ledReset();
   uint8_t addr = findLcd();
   Serial.print("LCD I2C addr: 0x");
   Serial.println(addr, HEX);
@@ -110,7 +131,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  rgbSelfTest();
+  ledSelfTest();
   lcd->clear();
 }
 
