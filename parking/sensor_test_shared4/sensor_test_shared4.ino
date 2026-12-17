@@ -203,7 +203,6 @@ void shiftFast(uint16_t w) {
 // boundaries (gate 1 is staggered 160 ticks after gate 0 so the two never overlap); the falling edge
 // uses Timer1 compare B, which gives 4 us resolution (~0.2 degrees) instead of 64 us.
 const bool GATE_ACTIVE_HIGH = true;   // true: button to 5V + 4.7k pull-down on A2; false: button to GND, internal pull-up
-const uint8_t GATE_BUTTON = A2;   // gate button: A2 to GND, internal pull-up
 const uint16_t GATE_NEUTRAL_US = 1500;
 const int16_t GATE_TRIM_US[2] = {0, 0};           // per-servo centre offset, +/- a few tens of us
 // Per gate [D7, D12]. D7's servo is mounted the other way round, so its numbers are mirrored.
@@ -361,7 +360,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
-  pinMode(GATE_BUTTON, GATE_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);  // active high: external pull-down (4.7k to GND), no internal pull-up
+  initButtons();
   pinMode(7, OUTPUT);
   pinMode(12, OUTPUT);
   pinMode(BUZZ_LEFT, OUTPUT);
@@ -388,21 +387,36 @@ void setup() {
 }
 
 // Gate button on A2 (other leg to GND, internal pull-up): each press toggles both gates open/closed.
-bool gatesOpen = false;
-bool buttonIdle = HIGH;   // level at power-up; a press is any change from it, so active-high and active-low both work
+// Two gate buttons, one per gate. A2 (left, active high) toggles gate 1 (D12); A3 (right, active low,
+// internal pull-up, other leg to GND) toggles gate 0 (D7). Each press toggles that gate open/closed.
+bool gateOpen[2] = {false, false};   // both start closed
+
+struct Button { uint8_t pin; bool activeHigh; uint8_t gate; bool lastRaw, stable; unsigned long changed; };
+Button buttons[2] = {
+  {A2, GATE_ACTIVE_HIGH, 1, false, false, 0},   // left button -> D12 gate
+  {A3, false,            0, true,  true,  0},   // right button -> D7 gate (active low)
+};
+
+void initButtons() {
+  for (uint8_t i = 0; i < 2; i++) {
+    pinMode(buttons[i].pin, buttons[i].activeHigh ? INPUT : INPUT_PULLUP);
+    bool idle = buttons[i].activeHigh ? LOW : HIGH;
+    buttons[i].lastRaw = buttons[i].stable = idle;
+  }
+}
 
 void updateGateButton() {
-  static bool lastRaw = HIGH, stable = HIGH, init = false;
-  static unsigned long changed = 0;
-  bool raw = digitalRead(GATE_BUTTON);
-  if (!init) { init = true; buttonIdle = GATE_ACTIVE_HIGH ? LOW : HIGH; lastRaw = stable = buttonIdle; }
-  if (raw != lastRaw) { lastRaw = raw; changed = millis(); }
-  if (millis() - changed >= 40 && raw != stable) {      // 40 ms debounce
-    stable = raw;
-    if (stable != buttonIdle) {                         // pressed
-      gatesOpen = !gatesOpen;
-      Serial.println(gatesOpen ? "gates OPEN" : "gates CLOSED");
-      for (uint8_t g = 0; g < 2; g++) setGateUs(g, gatesOpen ? GATE_OPEN_US[g] : GATE_CLOSED_US[g]);
+  for (uint8_t i = 0; i < 2; i++) {
+    Button &b = buttons[i];
+    bool raw = digitalRead(b.pin);
+    if (raw != b.lastRaw) { b.lastRaw = raw; b.changed = millis(); }
+    if (millis() - b.changed >= 40 && raw != b.stable) {   // 40 ms debounce
+      b.stable = raw;
+      if (b.stable == (b.activeHigh ? HIGH : LOW)) {        // pressed
+        gateOpen[b.gate] = !gateOpen[b.gate];
+        Serial.print("gate "); Serial.print(b.gate == 0 ? "D7 " : "D12 "); Serial.println(gateOpen[b.gate] ? "OPEN" : "CLOSED");
+        setGateUs(b.gate, gateOpen[b.gate] ? GATE_OPEN_US[b.gate] : GATE_CLOSED_US[b.gate]);
+      }
     }
   }
 }
