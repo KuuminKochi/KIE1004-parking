@@ -204,7 +204,7 @@ const uint8_t GATE_CLOSED_TICKS = 18;  // ~1.15 ms
 const uint8_t GATE_OPEN_TICKS = 28;    // ~1.8 ms  (tune both to your gate's travel)
 const uint8_t GATE_NEUTRAL_TICKS = 23; // ~1.47 ms = servo centre
 const bool SERVO_TEST = false;         // true = both gates keep opening and closing
-volatile uint8_t gateTicks[2] = {GATE_OPEN_TICKS, GATE_OPEN_TICKS};  // default: both gates open
+volatile uint8_t gateTicks[2] = {GATE_CLOSED_TICKS, GATE_CLOSED_TICKS};  // gates start closed (test)
 uint16_t servoTick = 0;
 
 volatile bool sndLeft = false, sndMiddle = false;  // gate the ~2.6 kHz square wave on A0 / A1
