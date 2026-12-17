@@ -359,6 +359,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
+  pinMode(GATE_BUTTON, INPUT_PULLUP);
   pinMode(7, OUTPUT);
   pinMode(12, OUTPUT);
   pinMode(BUZZ_LEFT, OUTPUT);
@@ -384,7 +385,26 @@ void setup() {
   startLedIsr();
 }
 
+// Gate button on A3 (other leg to GND, internal pull-up): each press toggles both gates open/closed.
+const uint8_t GATE_BUTTON = A3;
+bool gatesOpen = false;
+
+void updateGateButton() {
+  static bool lastRaw = HIGH, stable = HIGH;
+  static unsigned long changed = 0;
+  bool raw = digitalRead(GATE_BUTTON);
+  if (raw != lastRaw) { lastRaw = raw; changed = millis(); }
+  if (millis() - changed >= 40 && raw != stable) {      // 40 ms debounce
+    stable = raw;
+    if (stable == LOW) {                                // pressed
+      gatesOpen = !gatesOpen;
+      for (uint8_t g = 0; g < 2; g++) setGateUs(g, gatesOpen ? GATE_OPEN_US[g] : GATE_CLOSED_US[g]);
+    }
+  }
+}
+
 void loop() {
+  updateGateButton();
   if (SERVO_TEST) {  // toggle both gates every 1.5 s
     static unsigned long lastGate = 0;
     static bool open = false;
