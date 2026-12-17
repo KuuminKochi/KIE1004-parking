@@ -1,5 +1,7 @@
 // Parking bench test v3: 4x HC-SR04 on ONE shared TRIG, echoes read in parallel
 // Pins: TRIG (all four joined) = D2; ECHO A/B/C/D = D3/D4/D5/D6; LCD SDA/SCL = A4/A5
+// RGB LEDs (common cathode, red + green only): spaces 1-3 R/G = D8/D9, D10/D11, D12/D13
+// v4: adds an RGB self-test at boot (see rgbSelfTest); LEDs are not driven by distance yet
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 
@@ -8,6 +10,9 @@ const uint8_t TRIG = 2;
 const uint8_t ECHO_MASK[N] = {1 << 3, 1 << 4, 1 << 5, 1 << 6};  // PORTD bits = D3..D6
 const unsigned long TIMEOUT_US = 25000;
 const unsigned long GAP_MS = 60;
+
+const uint8_t LED_RED[3]   = {8, 10, 12};
+const uint8_t LED_GREEN[3] = {9, 11, 13};
 
 LiquidCrystal_I2C *lcd;
 unsigned long lastPing = 0;
@@ -53,11 +58,46 @@ void show() {
   lcd->print(line);
 }
 
+void setLed(uint8_t s, bool r, bool g) {
+  digitalWrite(LED_RED[s], r);
+  digitalWrite(LED_GREEN[s], g);
+}
+
+// Boot-time check: each pin alone, then all spaces green / yellow / red. ~9 s, blocking.
+void rgbSelfTest() {
+  lcd->clear();
+  lcd->print("RGB test");
+  for (uint8_t s = 0; s < 3; s++) {
+    lcd->setCursor(0, 1);
+    lcd->print("space ");
+    lcd->print(s + 1);
+    lcd->print(" R   ");
+    setLed(s, HIGH, LOW);  delay(800);
+    lcd->setCursor(8, 1);
+    lcd->print("G");
+    setLed(s, LOW, HIGH);  delay(800);
+    setLed(s, LOW, LOW);
+  }
+  const char *name[3] = {"all green ", "all yellow", "all red   "};
+  for (uint8_t c = 0; c < 3; c++) {
+    lcd->setCursor(0, 1);
+    lcd->print(name[c]);
+    for (uint8_t s = 0; s < 3; s++) setLed(s, c != 0, c != 2);
+    delay(1000);
+  }
+  for (uint8_t s = 0; s < 3; s++) setLed(s, LOW, LOW);
+}
+
 void setup() {
   Serial.begin(9600);
   Wire.begin();
   pinMode(TRIG, OUTPUT);
   for (uint8_t i = 3; i <= 6; i++) pinMode(i, INPUT);
+  for (uint8_t s = 0; s < 3; s++) {
+    pinMode(LED_RED[s], OUTPUT);
+    pinMode(LED_GREEN[s], OUTPUT);
+    setLed(s, LOW, LOW);
+  }
   uint8_t addr = findLcd();
   Serial.print("LCD I2C addr: 0x");
   Serial.println(addr, HEX);
@@ -70,6 +110,7 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
+  rgbSelfTest();
   lcd->clear();
 }
 
