@@ -205,7 +205,7 @@ void shiftFast(uint16_t w) {
 const uint16_t GATE_NEUTRAL_US = 1500;
 const int16_t GATE_TRIM_US[2] = {0, 0};           // per-servo centre offset, +/- a few tens of us
 // Per gate [D7, D12]. D7's servo is mounted the other way round, so its numbers are mirrored.
-const uint16_t GATE_CLOSED_US[2] = {2215, 832};   // D7: 2112/2180 short, 2250 hummed; D12 user-tuned
+const uint16_t GATE_CLOSED_US[2] = {2250, 832};   // D7: 2250 hums at the stop but closes fully (user accepts); D12 user-tuned
 const uint16_t GATE_OPEN_US[2] = {1152, 1792};    // tune to your gates' travel
 const bool SERVO_TEST = false;                    // true = both gates keep opening and closing
 const uint16_t GATE_START_TICK[2] = {0, 160};
@@ -379,8 +379,8 @@ void setup() {
   if (BOOT_TEST) ledSelfTest();
   lcd->clear();
   lastLedTest = millis();
-  setGateUs(0, GATE_CLOSED_US[0]);  // gates start closed
-  setGateUs(1, GATE_CLOSED_US[1]);
+  setGateUs(0, GATE_OPEN_US[0]);  // gates start open
+  setGateUs(1, GATE_OPEN_US[1]);
   startLedIsr();
 }
 
