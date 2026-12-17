@@ -2,6 +2,7 @@
 // Pins: TRIG (all four joined) = D2; ECHO A/B/C/D = D3/D4/D5/D6; LCD SDA/SCL = A4/A5
 // 2x 74HC595 daisy-chained for the RGB LEDs: SER = D8, SRCLK (clk) = D9, RCLK (latch) = D10,
 // SRCLR (reset, active LOW) = D11. Tie OE (pin 13) to GND, SRCLR (pin 10 on the chip) to D11.
+// Wire colours: grey = SRCLK (D9), purple = RCLK (D10), blue = SER (D8), green = SRCLR (D11)
 // v5: boot-time shift-register test walks one bit across all 16 outputs (see ledSelfTest)
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
