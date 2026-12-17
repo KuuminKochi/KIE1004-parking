@@ -198,6 +198,14 @@ void shiftFast(uint16_t w) {
   PORTB |= 0x04; PORTB &= ~0x04;
 }
 
+// Servo gates, driven from this ISR (the Servo library would take Timer1 and clash with it).
+// Gate 1 = D7 (PD7), gate 2 = D12 (PB4). 20 ms frame = 312 ticks of ~64 us; pulse = ticks * 64 us.
+const uint8_t GATE_CLOSED_TICKS = 18;  // ~1.15 ms
+const uint8_t GATE_OPEN_TICKS = 28;    // ~1.8 ms  (tune both to your gate's travel)
+const bool SERVO_TEST = true;          // true = both gates keep opening and closing
+volatile uint8_t gateTicks[2] = {GATE_CLOSED_TICKS, GATE_CLOSED_TICKS};
+uint16_t servoTick = 0;
+
 volatile bool sndLeft = false, sndMiddle = false;  // gate the ~2.6 kHz square wave on A0 / A1
 uint8_t toneDiv = 0, toneLevel = 0;
 
@@ -207,6 +215,9 @@ ISR(TIMER1_COMPA_vect) {
   if (++toneDiv >= 3) { toneDiv = 0; toneLevel ^= 1; }
   uint8_t pc = toneLevel ? ((sndLeft ? 0x01 : 0) | (sndMiddle ? 0x02 : 0)) : 0;
   PORTC = (PORTC & ~0x03) | pc;
+  if (++servoTick >= 312) servoTick = 0;
+  if (servoTick < gateTicks[0]) PORTD |= 0x80; else PORTD &= ~0x80;   // D7
+  if (servoTick < gateTicks[1]) PORTB |= 0x10; else PORTB &= ~0x10;   // D12
   uint16_t w = ((phase < YELLOW_GREEN_PHASES) ? wFull : wDim) | buzBits;
   if (w != isrLast) { isrLast = w; shiftFast(w); }
 }
@@ -306,6 +317,8 @@ void setup() {
   lcd->print("addr 0x");
   lcd->print(addr, HEX);
   delay(1500);
+  pinMode(7, OUTPUT);
+  pinMode(12, OUTPUT);
   pinMode(BUZZ_LEFT, OUTPUT);
   pinMode(BUZZ_MIDDLE, OUTPUT);
   digitalWrite(BUZZ_LEFT, LOW);
@@ -328,6 +341,16 @@ void setup() {
 }
 
 void loop() {
+  if (SERVO_TEST) {  // toggle both gates every 1.5 s
+    static unsigned long lastGate = 0;
+    static bool open = false;
+    if (millis() - lastGate >= 1500) {
+      lastGate = millis();
+      open = !open;
+      uint8_t t = open ? GATE_OPEN_TICKS : GATE_CLOSED_TICKS;
+      noInterrupts(); gateTicks[0] = t; gateTicks[1] = t; interrupts();
+    }
+  }
   if (false && REPEAT_MS && millis() - lastLedTest >= REPEAT_MS) {
     ledSelfTest();
     lcd->clear();
