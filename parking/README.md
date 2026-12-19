@@ -59,3 +59,11 @@ Compiles to 12008 bytes of flash (37%) and 698 bytes of RAM (34%).
 - `sensor_test/`: 3x HC-SR04 read round-robin, each with its own TRIG/ECHO, plus the LCD.
 - `sensor_test_shared/`: 3x HC-SR04 on one shared TRIG, echoes read in parallel.
 - `rgb_test/`: wiring check for the first, directly wired RGB LEDs (before the 74HC595s).
+
+## Ready-to-flash firmware
+
+`release/parking_final.hex` is the compiled final sketch for an Arduino Uno (built from `sensor_test_shared4`):
+
+```
+avrdude -p atmega328p -c arduino -P /dev/ttyACM0 -b 115200 -U flash:w:parking/release/parking_final.hex:i
+```
