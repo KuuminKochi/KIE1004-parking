@@ -37,7 +37,7 @@ never used        parked            over 3 hours      after the car left
 
 1. **Settings:** every pin, distance, time and price has a name.
 2. **What we remember:** one array per fact, with one entry per space. Spaces never share an entry, so they cannot affect each other.
-3. **`loop()`** checks one space every 60 ms: A, B, C, A, ... (round-robin). It also refreshes the warnings, LCD and gates. Nothing uses `delay()`.
+3. **`loop()`** checks one space every 60 ms: A, B, C, A, ... (round-robin). It also refreshes the warnings, LCD and gates. The only `delay()` calls are three of 5 ms in `repairLcd()`.
 4. **`checkSpace()`** reads the distance, skips a missed echo, then updates the zone, the parked state and the timer.
 5. **`readDistance()`** times the echo and converts it to cm. **`classify()`** turns cm into SAFE, CAUTION or DANGER.
 6. **`updateParked()`** decides whether the car is standing still. **`updateTimer()`** starts and ends the session.
@@ -74,4 +74,4 @@ arduino-cli compile -b arduino:avr:uno smart_parking
 arduino-cli upload  -b arduino:avr:uno -p /dev/ttyACM0 smart_parking
 ```
 
-9994 bytes of flash (30%) and 539 bytes of RAM (26%).
+10364 bytes of flash (32%) and 540 bytes of RAM (26%).
