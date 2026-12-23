@@ -1,62 +1,77 @@
 # Smart parking bench model (KIE1004)
 
-Arduino Uno model of a three-space car park: distance sensors, RGB status LEDs, buzzers, two servo gates with buttons, and an LCD occupancy count.
+Arduino Uno model of a three-space car park. Each space has a distance sensor, an RGB LED and a buzzer. An LCD shows status, parking time and fee. Two servo gates with buttons are an extra.
 
-**Final code: [`smart_parking/smart_parking.ino`](smart_parking/smart_parking.ino)**. The folders in `bench_tests/` are earlier tests kept for reference.
+**Code to read and explain: [`smart_parking/smart_parking.ino`](smart_parking/smart_parking.ino)**. `bench_tests/` holds earlier wiring tests.
 
 ## Behaviour
 
-| Reading (per space) | LED | Buzzer |
+| Space | LED | Buzzer |
 |---|---|---|
-| > 9 cm | green | silent |
-| 3 to 9 cm | yellow | 100 ms beep every 800 ms |
-| < 3 cm | red | 100 ms beep every 200 ms |
-| occupied, steady within 2 cm for 3 s ("parked") | blue | silent |
+| SAFE: more than 9 cm, no car | green | silent |
+| CAUTION: 3 to 9 cm | yellow | 100 ms beep every 800 ms |
+| DANGER: less than 3 cm | red | 100 ms beep every 200 ms |
+| parked: standing still for 3 s | blue | silent |
+| parked longer than the limit | blinking purple | silent |
 
-- Bands use 1 cm hysteresis; a space turns off after 5 missed echoes.
-- A parked space is released when the distance moves more than 4 cm, the space goes green, or the echo is lost.
-- LCD: `Occupied:` and a count such as `2/3  A C` (A, B, C = left, middle, right).
-- Gate buttons toggle their gate. An open gate closes by itself after 5 s.
-- Serial (9600 baud): a CSV line `A,B,C,D` in cm every ~60 ms, plus gate open/close events.
+**Session rule:** a session starts when a car has stood still in the space for 3 seconds, and ends when no car has been seen there for 3 seconds. The time runs from when the car stopped to when it was last seen, so neither 3-second wait is charged.
 
-## Hardware and pins
+The LCD shows each space for 2 seconds, and jumps to a space when its car parks or leaves:
+
+```
+A: AVAILABLE      A: OCCUPIED       A: OVERSTAY       A: AVAILABLE
+                  Time: 75 min      Time: 190 min     190 min = RM6
+never used        parked            over 3 hours      after the car left
+```
+
+## Assumptions
+
+- 1 real second = 1 parking minute, for the demo (`MS_PER_MINUTE`; 60000 gives real time).
+- The first 15 minutes are free, then RM2 for every hour started: 15 min = RM0, 16 to 75 min = RM2, 76 min = RM4.
+- More than 180 minutes is an overstay. It gives a warning, not an extra charge.
+- "Still" means the distance changed by no more than 3 cm.
+- A parked car stands within 9 cm of its sensor, and an empty space reads 11 cm or more. No echo for 3 seconds counts as empty, so an unplugged sensor also looks empty.
+- If a car leaves and another arrives within 3 seconds, they count as one session.
+
+## Main file, top to bottom
+
+1. **Settings:** every pin, distance, time and price has a name.
+2. **What we remember:** one array per fact, with one entry per space. Spaces never share an entry, so they cannot affect each other.
+3. **`loop()`** checks one space every 60 ms: A, B, C, A, ... (round-robin). It also refreshes the warnings, LCD and gates. Nothing uses `delay()`.
+4. **`checkSpace()`** reads the distance, skips a missed echo, then updates the zone, the parked state and the timer.
+5. **`readDistance()`** times the echo and converts it to cm. **`classify()`** turns cm into SAFE, CAUTION or DANGER.
+6. **`updateParked()`** decides whether the car is standing still. **`updateTimer()`** starts and ends the session.
+7. **`minutesParked()`**, **`calculateFee()`** and **`isOverstay()`** do the sums.
+8. **`showWarning()`** picks the LED colour and the beep. **`updateLcd()`** and **`showOnLcd()`** fill the screen.
+
+Times are compared as `millis() - start >= duration`, which stays correct when `millis()` wraps to zero after 49 days.
+
+## Helper tabs
+
+- `lights_and_sound.ino`: `setLed()` and `setBuzzer()`; drives the 74HC595 chips, mixes yellow and makes the buzzer tone in a Timer2 interrupt.
+- `screen.ino`: `printLine()`; finds the LCD and rewrites a row only when its text changes.
+- `gates.ino`: `setupGates()` and `updateGates()`; a button toggles its gate, which closes by itself after 5 s.
+
+## Pins
 
 | Pin | Use |
 |---|---|
-| D2 | TRIG, shared by all four HC-SR04 |
-| D3 to D6 | ECHO of sensor A, B, C, D (A = left, B = middle, C = right; D has no LED) |
-| D8, D9, D10, D11 | two daisy-chained 74HC595: SER, SRCLK, RCLK, SRCLR (OE to GND) |
-| D7, D12 | servo signal, gate 0 and gate 1 |
-| A0, A1 | passive buzzers (left, middle); the right buzzer is active, on 595 bit 9 |
-| A2, A3 | gate buttons to GND (internal pull-up): A2 opens D12, A3 opens D7 |
-| A4, A5 | LCD I2C (SDA, SCL) |
-
-All four echoes are timed in parallel from one shared TRIG pulse. The 595 chain drives the three RGB LEDs and the right buzzer.
-
-## How it works
-
-Timer1 fires a ~15.6 kHz interrupt that keeps running while the blocking ultrasonic read is in progress. It does three jobs:
-
-1. **Yellow:** a dimmed green word is multiplexed with the full-brightness word (green on for 5 of 16 phases), so red + dim green looks yellow.
-2. **Tone:** a 2.6 kHz square wave on A0/A1 for the passive buzzers.
-3. **Servos:** 20 ms frames of 312 ticks of 64 us; rising edges on tick boundaries (gate 1 staggered by 160 ticks), falling edges from Timer1 compare B for 4 us resolution. The Servo library is not used because it takes Timer1.
-
-Pulse widths (closed D7 2250 us, D12 832 us; open D7 1152 us, D12 1792 us) were tuned by eye and calculated, not measured with a scope. D7's servo is mounted mirrored.
+| D2 | TRIG, shared by all sensors |
+| D3, D4, D5 | ECHO of A (left), B (middle), C (right) |
+| D6 | unused; the spare fourth sensor's echo wire may stay connected |
+| D8, D9, D10, D11 | two chained 74HC595: SER, SRCLK, RCLK, SRCLR (OE to GND) |
+| A0, A1 | passive buzzers of A and B; C has an active buzzer on 74HC595 output 9 |
+| D7, D12 | gate servos (Timer1, through the Servo library) |
+| A3, A2 | gate buttons to GND: A3 for the D7 gate, A2 for the D12 gate |
+| A4, A5 | LCD SDA, SCL |
 
 ## Build
 
-Needs the `LiquidCrystal_I2C` library.
+Needs the `LiquidCrystal_I2C` and `Servo` libraries.
 
 ```
 arduino-cli compile -b arduino:avr:uno smart_parking
 arduino-cli upload  -b arduino:avr:uno -p /dev/ttyACM0 smart_parking
 ```
 
-Compiles to 12008 bytes of flash (37%) and 698 bytes of RAM (34%).
-
-## bench_tests/
-
-- `sensor_test/`: 3x HC-SR04 read round-robin, each with its own TRIG/ECHO, plus the LCD.
-- `sensor_test_shared/`: 3x HC-SR04 on one shared TRIG, echoes read in parallel.
-- `rgb_test/`: wiring check for the first, directly wired RGB LEDs (before the 74HC595s).
-
+9994 bytes of flash (30%) and 539 bytes of RAM (26%).
