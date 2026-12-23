@@ -58,7 +58,7 @@ Times are compared as `millis() - start >= duration`, which stays correct when `
 |---|---|
 | D2 | TRIG, shared by all sensors |
 | D3, D4, D5 | ECHO of A (left), B (middle), C (right) |
-| D6 | unused; the spare fourth sensor's echo wire may stay connected |
+| D6 | not connected (spare) |
 | D8, D9, D10, D11 | two chained 74HC595: SER, SRCLK, RCLK, SRCLR (OE to GND) |
 | A0, A1 | passive buzzers of A and B; C has an active buzzer on 74HC595 output 9 |
 | D7, D12 | gate servos (Timer1, through the Servo library) |
