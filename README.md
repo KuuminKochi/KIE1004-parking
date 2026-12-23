@@ -60,7 +60,7 @@ Times are compared as `millis() - start >= duration`, which stays correct when `
 | D3, D4, D5 | ECHO of A (left), B (middle), C (right) |
 | D6 | not connected (spare) |
 | D8, D9, D10, D11 | two chained 74HC595: SER, SRCLK, RCLK, SRCLR (OE to GND) |
-| A0, A1 | passive buzzers of A and B; C has an active buzzer on 74HC595 output 9 |
+| A0, A1 | passive buzzers of A and B; C has an active buzzer on 74HC595 output 9. Buzzer middle pins go to 5 V |
 | D7, D12 | gate servos (Timer1, through the Servo library) |
 | A3, A2 | gate buttons to GND: A3 for the D7 gate, A2 for the D12 gate |
 | A4, A5 | LCD SDA, SCL |
