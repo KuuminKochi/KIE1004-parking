@@ -49,7 +49,7 @@ Times are compared as `millis() - start >= duration`, which stays correct when `
 ## Helper tabs
 
 - `lights_and_sound.ino`: `setLed()` and `setBuzzer()`; drives the 74HC595 chips, mixes yellow and makes the buzzer tone in a Timer2 interrupt.
-- `screen.ino`: `printLine()`; finds the LCD and rewrites a row only when its text changes.
+- `screen.ino`: `printLine()`; finds the LCD and rewrites a row only when its text changes. `repairLcd()` sets the LCD up again on every page, so garbage from electrical noise lasts 2 seconds at most.
 - `gates.ino`: `setupGates()` and `updateGates()`; a button toggles its gate, which closes by itself after 5 s.
 
 ## Pins

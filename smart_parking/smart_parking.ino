@@ -235,6 +235,7 @@ void updateLcd() {
 void showPage(int space) {
   shownSpace = space;
   pageSince = millis();
+  repairLcd();                        // noise can scramble the LCD, so never trust it for long
   showOnLcd(space);
 }
 
